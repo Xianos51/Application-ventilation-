@@ -21,6 +21,6 @@ tableur de dimensionnement + dessin de réseau de gaines, **sans aucune installa
 ## Fonctionnalités principales
 
 - **Tableur** : débit → diamètre commercial NF (rond ou rectangulaire), vitesse réelle, pertes de charge linéaires ; préréglages de vitesse max dont **NR (niveau de bruit)** ; export CSV / PDF.
-- **Dessin de réseau** : caissons, bouches, jonctions, gaines (angles droits au choix), calcul automatique des débits, diamètres (**sélectionnables selon le NR voulu**), vitesses et pertes de charge, chemin critique, fond de plan image/PDF avec calibrage d'échelle ; export PDF / DXF / CSV / JSON.
+- **Dessin de réseau** : caissons, bouches, jonctions, gaines en **angles droits X/Y par défaut**, calcul automatique des débits, diamètres (**sélectionnables selon le NR voulu**), vitesses et pertes de charge. **Détection automatique des singularités** : un tube qui part d'une gaine crée un T, chaque angle compte un coude. **Tableau des tronçons éditable** sous le schéma (débit, Ø, longueur corrigibles, pertes recalculées). Chemin critique, fond de plan image/PDF avec calibrage d'échelle ; export PDF / DXF / CSV / JSON.
 
 Voir [DOCUMENTATION.md](DOCUMENTATION.md) pour le détail des calculs et des évolutions.

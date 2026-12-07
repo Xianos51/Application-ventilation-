@@ -178,7 +178,8 @@ TABLEUR = [{id, debit, vitesse_max, forme:"auto"|"rond"|"rect", diametre, coteA,
 RESEAU = {
   elements:   [{id, type:"caisson"|"bouche", x, y, debit, diametre}],
   troncons:  [{id, de, a, debit, diametre, longueur, vitesse, pertes_charge, singularites:[{type,k}],
-               debit_manuel, diametre_manuel, longueur_manuel}],  // drapeaux : true = valeur saisie conservée par le recalcul
+               debit_manuel, diametre_manuel, longueur_manuel,   // true = valeur saisie conservée par le recalcul
+               sing_list:[{type,k,auto}], dp_lin, dp_sing, _auto:[{type,k,auto:true}]}]  // _auto = singularités détectées sur le tracé
   jonctions: [{id, type:"jonction", x, y, subtype:"T"|"Y"}]
 }
 ```
@@ -432,6 +433,41 @@ panneau. Voir section 7.1.
    une connexion en cours ; l'export DXF respecte le mode « Angles droits »
    (gaines en deux segments H/V au lieu d'une diagonale).
 
+### Version 10 — Tableau des tronçons éditable + singularités détectées automatiquement
+
+**Tableau des tronçons dans le volet dessin** :
+
+- Nouveau tableau sous le schéma listant chaque tronçon : débit, Ø, longueur,
+  vitesse, singularités, ΔP singulières, ΔP linéaires, **ΔP totale**.
+- Les cellules **débit / Ø / longueur sont éditables** : la saisie marque le
+  tronçon comme « manuel » et est répercutée sur le schéma ; les pertes de
+  charge sont recalculées en direct. Règle du focus respectée : pendant la
+  saisie, seule la ligne courante est mise à jour (`updateResRow`) ; le tableau
+  complet n'est reconstruit qu'à la perte de focus ou hors saisie
+  (`renderResTable` appelé depuis `render()` avec garde sur le focus).
+- Exports CSV/PDF enrichis : singularités auto, ΔP linéaires / singulières /
+  totales.
+
+**Détection automatique des singularités depuis le tracé** :
+
+- Le dessin est **en angles droits X/Y par défaut** (case « Angles droits »
+  cochée) : chaque tronçon tracé en L compte automatiquement **1 coude**.
+- **Jonction de degré 2 non alignée** (angle ≠ 180°) = **1 coude** ajouté au
+  tronçon aval.
+- **Jonction de degré ≥ 3** : la paire de tronçons la plus alignée (produit
+  scalaire ≈ −1) forme le passage direct ; chaque autre tronçon est une
+  **branche** qui reçoit automatiquement un **T** (K=0,5) ou un **Y** (K=0,3)
+  selon le sous-type de la jonction.
+- **Connexion sur une gaine** (mode Connexion : clic sur le nœud de départ,
+  puis clic sur une gaine) : une **jonction T est créée automatiquement** au
+  point cliqué (projeté sur le tracé), la gaine est coupée en deux et les
+  singularités manuelles sont conservées sur le tronçon amont. Un clic au ras
+  d'un nœud reste une connexion directe sans jonction.
+- Les singularités auto sont stockées dans `t._auto`, affichées « (auto) » dans
+  le panneau propriétés, et prises en compte dans ΔP, le chemin critique et
+  les exports ; seules les singularités manuelles (`t.singularites`) sont
+  supprimables.
+
 ---
 
 ## 7. Points d'attention pour la reprise
@@ -530,6 +566,6 @@ Pour recharger après une modification : Ctrl+F5 (ignore le cache).
 
 ---
 
-*Document généré le 24 août 2026, mis à jour à chaque évolution (versions 1 à 9).
+*Document généré le 24 août 2026, mis à jour à chaque évolution (versions 1 à 10).
 L'application a été développée itérativement à partir du cahier des charges
 `intrsuctions.txt`, en suivant les retours utilisateur à chaque version.*
