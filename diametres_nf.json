@@ -4,5 +4,6 @@
   "diametres_commerciaux": [80, 100, 125, 160, 200, 250, 315, 400, 450, 500, 630, 800, 1000],
   "coefficient_frottement": 0.02,
   "masse_volumique_air": 1.2,
-  "k": { "coude": 0.25, "tee": 0.5, "y": 0.3 }
+  "k": { "coude": 0.25, "tee": 0.5, "y": 0.3 },
+  "nr_vitesse_max": { "15": 2.5, "20": 3, "25": 4, "30": 5, "35": 6, "40": 8, "45": 10 }
 }

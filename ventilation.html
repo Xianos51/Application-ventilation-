@@ -139,6 +139,10 @@
       </div>
     </div>
     <div class="field">
+      <label>NR → vitesse max gaine (m/s), ex. 25=4;30=5</label>
+      <input id="cfg-nr" style="width:230px;text-align:left">
+    </div>
+    <div class="field">
       <label>Configuration</label>
       <div class="cfg-row">
         <button id="cfg-export">Exporter config (.json)</button>
@@ -156,6 +160,7 @@
       <div class="grp">
         <label>Vitesse max globale</label>
         <input id="tbl-vglobal" type="number" step="0.1" value="4" style="width:70px;text-align:right;padding:3px 5px;border:1px solid var(--border);border-radius:4px">
+        <select id="tbl-vpreset" title="Préréglage habitation / combles / NR (niveau de bruit) — appliqué à toutes les lignes" style="padding:3px 5px;border:1px solid var(--border);border-radius:4px;font:inherit"></select>
         <button id="tbl-apply-vglobal" title="Appliquer à toutes les lignes">Appliquer tout</button>
       </div>
       <div class="grp">
@@ -208,6 +213,10 @@
         </select>
       </div>
       <div class="grp">
+        <label>Dimensionnement gaines</label>
+        <select id="draw-vdim" title="Vitesse max utilisée pour calculer le diamètre des gaines (NR = niveau de bruit visé)" style="padding:3px 5px;border:1px solid var(--border);border-radius:4px;font:inherit"></select>
+      </div>
+      <div class="grp">
         <button id="draw-del" class="danger">Supprimer sélection</button>
         <button id="draw-clear">Vider</button>
       </div>
@@ -232,7 +241,7 @@
     </div>
     <div class="draw-area">
       <div id="svg-wrap">
-        <svg id="svg" width="2000" height="1400"></svg>
+        <svg id="svg" width="2000" height="1400" viewBox="0 0 2000 1400"></svg>
       </div>
       <div class="props" id="props">
         <h3>Propriétés</h3>
@@ -254,7 +263,8 @@ const DEFAULT_CFG = {
   diametres_commerciaux:[80,100,125,160,200,250,315,400,500,630,800,1000],
   coefficient_frottement:0.02,
   masse_volumique_air:1.2,
-  k:{coude:0.25, tee:0.5, y:0.3}
+  k:{coude:0.25, tee:0.5, y:0.3},
+  nr_vitesse_max:{15:2.5, 20:3, 25:4, 30:5, 35:6, 40:8, 45:10}
 };
 let CFG = loadCfg();
 
@@ -447,19 +457,50 @@ function tblImportCSV(){
    ============================================================ */
 let RESEAU = { elements:[], troncons:[], jonctions:[] };
 let mode = "select";
+let VDIM_SRC = "habitation";                  // source de la vitesse max de dimensionnement des gaines (habitation / combles / nrXX)
+let VDIM = CFG.vitesse_max_defaut.habitation; // vitesse max courante (m/s) pour le calcul des diamètres de tronçons
 let tool = null;
 let selId = null;
 let connectFrom = null;
 let SVG_SCALE = 1; // facteur de zoom du canevas (déclaré tôt pour éviter la TDZ)
 let drag = null;
-let nextId = 1;
+const uidCounters = {}; // compteurs par préfixe : caisson1, bouche1, jonction1, T1...
 let ORTHO = false;   // mode angles droits : tronçons tracés en H/V uniquement
 let FOND = null;     // fond de plan : {href, x, y, w, h, opacity}
 let FOND_LOCKED = false;  // verrouiller le déplacement du fond de plan
 let PX_PER_M = 50;        // échelle : nombre de pixels pour 1 mètre (modifiable par calibrage)
 let calib = null;          // calibrage d'échelle en cours : {step, p1:{x,y}}
 
-function uid(prefix){ return prefix + (nextId++); }
+function uid(prefix){
+  // compteur par préfixe + boucle d'unicité (évite toute collision avec un nom renommé)
+  uidCounters[prefix] = (uidCounters[prefix]||0)+1;
+  let id = prefix + uidCounters[prefix];
+  while(allNodes().some(n=>n.id===id) || RESEAU.troncons.some(t=>t.id===id)){ uidCounters[prefix]++; id = prefix + uidCounters[prefix]; }
+  return id;
+}
+
+// Vitesse max de dimensionnement des gaines selon la source choisie (profil ou NR)
+function vdimFromSrc(src){
+  if(src==="habitation") return CFG.vitesse_max_defaut.habitation;
+  if(src==="combles") return CFG.vitesse_max_defaut.combles;
+  const nr = parseInt(String(src).replace("nr",""),10);
+  const v = (CFG.nr_vitesse_max||{})[nr];
+  return (v>0) ? v : CFG.vitesse_max_defaut.habitation;
+}
+function vdimLabel(src){
+  if(src==="habitation") return "Habitation ("+CFG.vitesse_max_defaut.habitation+" m/s)";
+  if(src==="combles") return "Combles ("+CFG.vitesse_max_defaut.combles+" m/s)";
+  const nr = parseInt(String(src).replace("nr",""),10);
+  return "NR "+nr+" ("+(((CFG.nr_vitesse_max||{})[nr])||"?")+" m/s)";
+}
+function renderVdimSelects(){
+  const keys = Object.keys(CFG.nr_vitesse_max||{}).sort((a,b)=>a-b);
+  const opts = ["habitation","combles"].concat(keys.map(k=>"nr"+k));
+  const dv = document.getElementById("draw-vdim");
+  if(dv) dv.innerHTML = opts.map(o=>'<option value="'+o+'"'+(o===VDIM_SRC?' selected':'')+'>'+vdimLabel(o)+'</option>').join("");
+  const tp = document.getElementById("tbl-vpreset");
+  if(tp) tp.innerHTML = '<option value="">Préréglage…</option>' + opts.map(o=>'<option value="'+o+'">'+vdimLabel(o)+'</option>').join("");
+}
 
 function elById(id){ return RESEAU.elements.find(e=>e.id===id) || RESEAU.jonctions.find(e=>e.id===id); }
 function allNodes(){ return RESEAU.elements.concat(RESEAU.jonctions); }
@@ -551,16 +592,18 @@ function recompute(){
   }
   RESEAU.troncons.forEach(t=>{
     // tronçons hors-arbre (boucles) : débit nul, signalés comme incohérents
-    t.debit = t._intree ? sumBouches(t._down, t) : 0;
+    if(!t.debit_manuel) t.debit = t._intree ? sumBouches(t._down, t) : 0;
   });
   // 6. Diamètre, vitesse, longueur, pertes
   RESEAU.troncons.forEach(t=>{
     const A = elById(t.de), B = elById(t.a);
-    if(A&&B){
-      const dx=Math.abs(A.x-B.x), dy=Math.abs(A.y-B.y);
-      t.longueur = ORTHO ? (dx+dy)/PX_PER_M : Math.hypot(dx,dy)/PX_PER_M;
-    } else t.longueur = 0;
-    t.diametre = t.debit>0 ? calculerDiametreCommercial(t.debit, CFG.vitesse_max_defaut.habitation) : 0;
+    if(!t.longueur_manuel){
+      if(A&&B){
+        const dx=Math.abs(A.x-B.x), dy=Math.abs(A.y-B.y);
+        t.longueur = ORTHO ? (dx+dy)/PX_PER_M : Math.hypot(dx,dy)/PX_PER_M;
+      } else t.longueur = 0;
+    }
+    if(!t.diametre_manuel) t.diametre = t.debit>0 ? calculerDiametreCommercial(t.debit, VDIM) : 0;
     t.vitesse = t.diametre>0 ? vitesseReelle(t.debit, t.diametre) : 0;
     let pl = t.diametre>0 ? pertesChargeLineaires(t.debit, t.diametre)*t.longueur : 0;
     let ps = 0;
@@ -628,7 +671,7 @@ function checkCoherence(){
   const sb = document.getElementById("statusbar");
   if(errs.length){ sb.innerHTML = '<span class="err">⛔ '+errs.join(" · ")+'</span>'; }
   else if(warns.length){ sb.innerHTML = '<span class="warn">⚠ '+warns.join(" · ")+'</span>'; }
-  else { sb.innerHTML = '<span class="ok">Réseau cohérent. '+RESEAU.troncons.length+' tronçon(s), '+RESEAU.elements.length+' élément(s).</span>'; }
+  else { sb.innerHTML = '<span class="ok">Réseau cohérent. '+RESEAU.troncons.length+' tronçon(s), '+RESEAU.elements.length+' élément(s) · Ø dimensionnés à '+VDIM+' m/s ('+vdimLabel(VDIM_SRC)+').</span>'; }
   if(RESEAU._critique){
     const c = RESEAU._critique;
     sb.innerHTML += ' · <span class="warn">Chemin critique '+c.caissonId+'→'+c.boucheId+' : '+c.totalPertes.toFixed(1)+' Pa / '+c.totalLongueur.toFixed(2)+' m</span>';
@@ -757,7 +800,7 @@ function bindNodeDrag(g, node){
     }
   });
 }
-function selectNode(id){ selId=id; mode = mode==="connect"?mode:"select"; render(); renderProps(); updateModeUI(); }
+function selectNode(id){ selId=id; render(); renderProps(); updateModeUI(); }
 function selectTroncon(id){ selId=id; render(); renderProps(); }
 
 // Déplacement du fond de plan par glisser-déposer
@@ -799,10 +842,14 @@ document.getElementById("svg").addEventListener("mousedown",ev=>{
     else { calib.p2={x,y}; finishCalib(); }
     return;
   }
-  if(!tool) return;
-  // placement autorisé sur le canevas ou sur le fond de plan
-  addElement(tool, x, y);
-  // l'outil reste actif : on peut placer plusieurs éléments à la suite
+  if(tool){
+    // placement autorisé sur le canevas ou sur le fond de plan
+    addElement(tool, x, y);
+    // l'outil reste actif : on peut placer plusieurs éléments à la suite
+    return;
+  }
+  // clic sur le canevas vide : désélection
+  if(mode==="select" || mode==="move"){ selId=null; connectFrom=null; render(); renderProps(); }
 });
 
 /* ============================================================
@@ -886,9 +933,9 @@ function renderProps(){
     html += fondBlock;
     html += '<h3>'+tr.id+' <span class="badge">tronçon</span></h3>';
     html += `<div class="field"><label>Nom</label><input type="text" id="t-nom" value="${tr.id}"></div>`;
-    html += `<div class="field"><label>Débit (m³/h) — auto</label><input type="number" id="t-debit" value="${tr.debit}"></div>`;
-    html += `<div class="field"><label>Diamètre commercial (mm)</label><input type="number" id="t-dia" value="${tr.diametre}"></div>`;
-    html += `<div class="field"><label>Longueur (m) — ${tr.longueur.toFixed(2)}</label><input type="number" id="t-len" value="${tr.longueur.toFixed(2)}"></div>`;
+    html += `<div class="field"><label>Débit (m³/h)</label><div class="row"><div><input type="number" id="t-debit" value="${tr.debit}" style="text-align:right"></div><label style="display:flex;align-items:center;gap:3px;font-size:11px;color:var(--muted);white-space:nowrap"><input type="checkbox" id="t-debit-man" ${tr.debit_manuel?"checked":""}> manuel</label></div></div>`;
+    html += `<div class="field"><label>Diamètre commercial (mm)</label><div class="row"><div><input type="number" id="t-dia" value="${tr.diametre}" style="text-align:right"></div><label style="display:flex;align-items:center;gap:3px;font-size:11px;color:var(--muted);white-space:nowrap"><input type="checkbox" id="t-dia-man" ${tr.diametre_manuel?"checked":""}> manuel</label></div></div>`;
+    html += `<div class="field"><label>Longueur (m)</label><div class="row"><div><input type="number" id="t-len" value="${tr.longueur.toFixed(2)}" style="text-align:right"></div><label style="display:flex;align-items:center;gap:3px;font-size:11px;color:var(--muted);white-space:nowrap"><input type="checkbox" id="t-len-man" ${tr.longueur_manuel?"checked":""}> manuel</label></div></div>`;
     html += `<div class="field"><label>Vitesse réelle (m/s)</label><input type="text" value="${tr.vitesse.toFixed(2)}" disabled></div>`;
     html += `<div class="field"><label>Pertes de charge (Pa)</label><input type="text" value="${tr.pertes_charge.toFixed(2)}" disabled></div>`;
     html += `<div class="field"><label>Singularités</label><div id="t-sing"></div>
@@ -901,10 +948,16 @@ function renderProps(){
     if(FOND) bindFondProps();
     document.getElementById("t-nom").addEventListener("change",e=>{ renameTroncon(tr.id, e.target.value.trim()||tr.id); });
     const tdeb=document.getElementById("t-debit");
-    tdeb.addEventListener("input",e=>{ tr.debit=parseFloat(e.target.value)||0; tr.diametre=calculerDiametreCommercial(tr.debit,CFG.vitesse_max_defaut.habitation); tr.vitesse=vitesseReelle(tr.debit,tr.diametre); recompute(); render(); });
+    tdeb.addEventListener("input",e=>{ tr.debit=parseFloat(e.target.value)||0; tr.debit_manuel=true; recompute(); render(); });
     tdeb.addEventListener("change",()=>{ recompute(); render(); renderProps(); });
-    document.getElementById("t-dia").addEventListener("change",e=>{ tr.diametre=parseFloat(e.target.value)||0; tr.vitesse=vitesseReelle(tr.debit,tr.diametre); recompute(); render(); renderProps(); });
-    document.getElementById("t-len").addEventListener("change",e=>{ tr.longueur=parseFloat(e.target.value)||0; recompute(); render(); renderProps(); });
+    const tdia=document.getElementById("t-dia");
+    tdia.addEventListener("input",e=>{ tr.diametre=parseFloat(e.target.value)||0; tr.diametre_manuel=true; recompute(); render(); });
+    tdia.addEventListener("change",()=>{ recompute(); render(); renderProps(); });
+    const tlen=document.getElementById("t-len");
+    tlen.addEventListener("input",e=>{ tr.longueur=parseFloat(e.target.value)||0; tr.longueur_manuel=true; recompute(); render(); });
+    tlen.addEventListener("change",()=>{ recompute(); render(); renderProps(); });
+    const man=(id,flag)=>{ const c=document.getElementById(id); if(c) c.addEventListener("change",e=>{ tr[flag]=e.target.checked; recompute(); render(); renderProps(); }); };
+    man("t-debit-man","debit_manuel"); man("t-dia-man","diametre_manuel"); man("t-len-man","longueur_manuel");
     document.getElementById("t-del").addEventListener("click",removeSelected);
     renderSing(tr);
     document.getElementById("t-sing-add").addEventListener("click",()=>{
@@ -1139,6 +1192,7 @@ function exportPDF(title, schemaSvg, tableHtml){
 function svgString(){
   const svg = document.getElementById("svg").cloneNode(true);
   svg.setAttribute("xmlns",SVG_NS);
+  svg.style.width=""; svg.style.height=""; svg.style.transform="";
   // résoudre les variables CSS en couleurs
   svg.querySelectorAll("[stroke]").forEach(e=>{
     const v=e.getAttribute("stroke");
@@ -1226,7 +1280,7 @@ function drawExportDXF(){
   function rect(x,y,w,h){ p("0");p("LWPOLYLINE");p("8");p("CAISSONS");p("90");p("4");p("70");p("1");
     [[x-w,y-h],[x+w,y-h],[x+w,y+h],[x-w,y+h]].forEach(([px,py])=>{p("10");p((px*scale).toFixed(3));p("20");p((-py*scale).toFixed(3));}); }
   function text(x,y,s){ p("0");p("TEXT");p("8");p("TEXTES");p("10");p((x*scale).toFixed(3));p("20");p((-y*scale).toFixed(3));p("40");p((0.3).toFixed(3));p("1");p(s); }
-  RESEAU.troncons.forEach(t=>{ const A=elById(t.de),B=elById(t.a); if(A&&B){ line(A.x,A.y,B.x,B.y); const mx=(A.x+B.x)/2,my=(A.y+B.y)/2; text(mx,my,t.id+" D"+(t.diametre||0)); }});
+  RESEAU.troncons.forEach(t=>{ const A=elById(t.de),B=elById(t.a); if(A&&B){ const g=pathGeom(A,B); for(let i=0;i<g.pts.length-1;i++){ line(g.pts[i].x,g.pts[i].y,g.pts[i+1].x,g.pts[i+1].y); } text(g.mid.x,g.mid.y,t.id+" D"+(t.diametre||0)); }});
   RESEAU.elements.forEach(e=>{ if(e.type==="caisson") rect(e.x,e.y,22,16); else circle(e.x,e.y,12); text(e.x,e.y+24,e.id); });
   RESEAU.jonctions.forEach(j=>{ rect(j.x,j.y,7,7); text(j.x,j.y-12,j.id); });
   p("0");p("ENDSEC");p("0");p("EOF");
@@ -1238,9 +1292,10 @@ function drawExportDXF(){
    ============================================================ */
 function buildProject(){
   return {
-    metadata:{ norme:CFG.norme, vitesse_max_defaut:CFG.vitesse_max_defaut, diametres_commerciaux:CFG.diametres_commerciaux, coefficient_frottement:CFG.coefficient_frottement, masse_volumique_air:CFG.masse_volumique_air, k:CFG.k },
+    metadata:{ norme:CFG.norme, vitesse_max_defaut:CFG.vitesse_max_defaut, diametres_commerciaux:CFG.diametres_commerciaux, coefficient_frottement:CFG.coefficient_frottement, masse_volumique_air:CFG.masse_volumique_air, k:CFG.k, nr_vitesse_max:CFG.nr_vitesse_max },
     tableur: TABLEUR.map(r=>({id:r.id, debit:r.debit, vitesse_max:r.vitesse_max, forme:r.forme, diametre:r.diametre, coteA:r.coteA, coteB:r.coteB, dia_manuel:r.dia_manuel, rect_manuel:r.rect_manuel, vitesse_reelle:r.vitesse_reelle, pertes_charge_lineaire:r.pertes_charge_lineaire})),
-    reseau:{ elements:RESEAU.elements, troncons:RESEAU.troncons.map(t=>({id:t.id,de:t.de,a:t.a,debit:t.debit,diametre:t.diametre,longueur:t.longueur,vitesse:t.vitesse,pertes_charge:t.pertes_charge,singularites:t.singularites||[]})), jonctions:RESEAU.jonctions },
+    reseau:{ elements:RESEAU.elements, troncons:RESEAU.troncons.map(t=>({id:t.id,de:t.de,a:t.a,debit:t.debit,diametre:t.diametre,longueur:t.longueur,vitesse:t.vitesse,pertes_charge:t.pertes_charge,singularites:t.singularites||[],debit_manuel:!!t.debit_manuel,diametre_manuel:!!t.diametre_manuel,longueur_manuel:!!t.longueur_manuel})), jonctions:RESEAU.jonctions },
+    vdim_src: VDIM_SRC,
     fond: FOND || null,
     ortho: ORTHO,
     fond_locked: FOND_LOCKED,
@@ -1253,7 +1308,8 @@ function importJSON(txt){
     const d = JSON.parse(txt);
     if(d.metadata){ CFG = Object.assign({}, DEFAULT_CFG, d.metadata); saveCfg(); renderCfg(); }
     if(d.tableur){ TABLEUR = d.tableur.map(r=>Object.assign({forme:"auto",diametre:0,coteA:0,coteB:0,dia_manuel:false,rect_manuel:false}, r)); tblRender(); }
-    if(d.reseau){ RESEAU = { elements:d.reseau.elements||[], troncons:(d.reseau.troncons||[]).map(t=>Object.assign({_up:t.de,_down:t.a},t)), jonctions:d.reseau.jonctions||[] }; recompute(); render(); renderProps(); }
+    if(d.reseau){ RESEAU = { elements:d.reseau.elements||[], troncons:(d.reseau.troncons||[]).map(t=>Object.assign({_up:t.de,_down:t.a,debit_manuel:false,diametre_manuel:false,longueur_manuel:false},t)), jonctions:d.reseau.jonctions||[] }; recompute(); render(); renderProps(); }
+    if(typeof d.vdim_src==="string" && d.vdim_src){ VDIM_SRC=d.vdim_src; VDIM=vdimFromSrc(VDIM_SRC); const dv=document.getElementById("draw-vdim"); if(dv) dv.value=VDIM_SRC; recompute(); render(); }
     if(d.fond){ FOND = d.fond; document.getElementById("bg-del").disabled = false; render(); renderProps(); }
     if(typeof d.ortho==="boolean"){ ORTHO = d.ortho; document.getElementById("lock-critique").checked = ORTHO; recompute(); render(); }
     if(typeof d.fond_locked==="boolean") FOND_LOCKED = d.fond_locked;
@@ -1282,6 +1338,8 @@ function renderCfg(){
   document.getElementById("cfg-k-coude").value = CFG.k.coude;
   document.getElementById("cfg-k-tee").value = CFG.k.tee;
   document.getElementById("cfg-k-y").value = CFG.k.y;
+  document.getElementById("cfg-nr").value = Object.keys(CFG.nr_vitesse_max||{}).sort((a,b)=>a-b).map(k=>k+"="+CFG.nr_vitesse_max[k]).join(";");
+  renderVdimSelects();
 }
 function bindCfg(){
   document.getElementById("cfg-add-dia").addEventListener("click",()=>{
@@ -1297,6 +1355,16 @@ function bindCfg(){
   bindNum("cfg-k-coude",v=>CFG.k.coude=v);
   bindNum("cfg-k-tee",v=>CFG.k.tee=v);
   bindNum("cfg-k-y",v=>CFG.k.y=v);
+  document.getElementById("cfg-nr").addEventListener("change",e=>{
+    const map={}; let ok=true;
+    e.target.value.split(";").forEach(part=>{
+      const m=part.split("=");
+      const nr=parseInt(m[0],10), v=parseFloat(m[1]);
+      if(Number.isFinite(nr)&&Number.isFinite(v)&&v>0) map[nr]=v; else if(part.trim()) ok=false;
+    });
+    if(ok && Object.keys(map).length){ CFG.nr_vitesse_max=map; saveCfg(); renderCfg(); recompute(); render(); renderProps(); }
+    else alert("Format invalide : attendu « NR=vitesse;… » (ex. 25=4;30=5)");
+  });
   document.getElementById("cfg-export").addEventListener("click",()=>download("config_ventilation.json",JSON.stringify(CFG,null,2),"application/json"));
   document.getElementById("cfg-import").addEventListener("click",()=>pickFile(".json",t=>{ try{ CFG=Object.assign({},DEFAULT_CFG,JSON.parse(t)); saveCfg(); renderCfg(); tblRender(); recompute(); render(); }catch(e){alert("Config invalide");} }));
   document.getElementById("cfg-reset").addEventListener("click",()=>{ CFG=JSON.parse(JSON.stringify(DEFAULT_CFG)); saveCfg(); renderCfg(); tblRender(); recompute(); render(); });
@@ -1347,6 +1415,19 @@ document.getElementById("btn-import-json").addEventListener("click",()=>pickFile
 /* Sens d'air */
 document.getElementById("sens-air").addEventListener("change",e=>{ SENS_AIR=e.target.value; render(); });
 
+/* Dimensionnement des gaines selon profil / NR */
+document.getElementById("draw-vdim").addEventListener("change",e=>{
+  VDIM_SRC=e.target.value; VDIM=vdimFromSrc(VDIM_SRC);
+  recompute(); render(); renderProps();
+  setStatus("Dimensionnement des gaines : "+vdimLabel(VDIM_SRC)+" → Ø calculés à "+VDIM+" m/s max.","ok");
+});
+document.getElementById("tbl-vpreset").addEventListener("change",e=>{
+  if(!e.target.value) return;
+  const v=vdimFromSrc(e.target.value);
+  document.getElementById("tbl-vglobal").value=v;
+  TABLEUR.forEach(r=>r.vitesse_max=v); tblRender();
+});
+
 /* Panoramique du canevas : clic-molette ou Espace + glisser */
 let spaceDown = false;
 let pan = null;
@@ -1362,6 +1443,7 @@ document.addEventListener("keydown",ev=>{
   if(ev.key==="Escape"){
     if(tool){ tool=null; document.querySelectorAll(".tool-btn").forEach(b=>b.classList.remove("active")); setStatus("Outil désélectionné.",""); }
     if(calib){ calib=null; renderProps(); setStatus("Calibrage annulé.",""); }
+    if(connectFrom){ connectFrom=null; setStatus("Connexion annulée.",""); }
   }
   if(ev.key===" " && !ev.repeat){ spaceDown=true; wrap.style.cursor="grab"; }
 });
@@ -1384,25 +1466,30 @@ document.addEventListener("mousemove",ev=>{
 document.addEventListener("mouseup",()=>{ if(pan){ pan=null; wrap.style.cursor = spaceDown?"grab":""; } });
 wrap.addEventListener("contextmenu",ev=>{ if(pan) ev.preventDefault(); });
 // zoom par molette (centré sur la souris)
+const SVG_BASE_W = 2000, SVG_BASE_H = 1400;
+function applyZoom(){
+  // zoom par taille CSS (viewBox 0 0 2000 1400) : la zone scrollable suit le zoom
+  const svg = document.getElementById("svg");
+  svg.style.width  = (SVG_BASE_W*SVG_SCALE)+"px";
+  svg.style.height = (SVG_BASE_H*SVG_SCALE)+"px";
+}
 wrap.addEventListener("wheel",ev=>{
   ev.preventDefault();
   const oldScale = SVG_SCALE;
   SVG_SCALE = Math.max(0.3, Math.min(3, SVG_SCALE * (ev.deltaY<0?1.1:0.9)));
-  const svg = document.getElementById("svg");
-  svg.style.transformOrigin = "0 0";
-  svg.style.transform = `scale(${SVG_SCALE})`;
+  applyZoom();
   // recentrer sur la position de la souris
   const r = wrap.getBoundingClientRect();
   const mx = ev.clientX - r.left, my = ev.clientY - r.top;
   const f = SVG_SCALE / oldScale;
-  wrap.scrollLeft = mx*f + wrap.scrollLeft*f - mx;
-  wrap.scrollTop  = my*f + wrap.scrollTop*f - my;
+  wrap.scrollLeft = (mx + wrap.scrollLeft)*f - mx;
+  wrap.scrollTop  = (my + wrap.scrollTop)*f - my;
 },{passive:false});
 
 /* ============================================================
    INIT
    ============================================================ */
-renderCfg(); bindCfg(); tblRender();
+renderCfg(); bindCfg(); renderVdimSelects(); applyZoom(); tblRender();
 // exemple de réseau pour démarrer
 addElement("caisson", 200, 200);
 addElement("bouche", 600, 120);

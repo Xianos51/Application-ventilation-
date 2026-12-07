@@ -61,7 +61,8 @@ fonctionnalités demandées.
 ### Fichier de configuration
 
 `diametres_nf.json` contient les données de référence (NF DTU 65.14) :
-diamètres commerciaux, vitesses max, λ, ρ, coefficients K. Importable dans
+diamètres commerciaux, vitesses max, λ, ρ, coefficients K et la table
+`nr_vitesse_max` (NR → vitesse max en gaine). Importable dans
 l'application via le bouton « Importer config ». La configuration est aussi
 persistée dans le `localStorage` du navigateur.
 
@@ -86,6 +87,10 @@ Paramètres par défaut :
 - K coude 90° = 0,25, K T = 0,5, K Y = 0,3
 - Vitesses max : habitation 4 m/s, combles 6 m/s
 - Diamètres commerciaux : 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1000 mm
+- **Correspondance NR → vitesse max admissible en gaine** (ordres de grandeur usuels,
+  paramétrables) : NR 15→2,5 ; 20→3 ; 25→4 ; 30→5 ; 35→6 ; 40→8 ; 45→10 m/s.
+  Le diamètre des gaines du volet dessin se calcule avec la vitesse correspondant
+  au **NR choisi** (voir version 9).
 
 ### 3.2 Conduites rectangulaires (ajouté version 6)
 
@@ -161,14 +166,19 @@ CFG = {
   norme, vitesse_max_defaut:{habitation, combles},
   diametres_commerciaux:[...],
   coefficient_frottement, masse_volumique_air,
-  k:{coude, tee, y}
+  k:{coude, tee, y},
+  nr_vitesse_max:{15:2.5, 20:3, ...}   // NR -> vitesse max gaine (m/s)
 }
+
+VDIM_SRC = "habitation" | "combles" | "nrXX"  // profil de dimensionnement choisi
+VDIM     = vitesse max courante (m/s) utilisée pour calculer les Ø des tronçons
 
 TABLEUR = [{id, debit, vitesse_max, forme:"auto"|"rond"|"rect", diametre, coteA, coteB, dia_manuel, rect_manuel, vitesse_reelle, pertes_charge_lineaire}]
 
 RESEAU = {
   elements:   [{id, type:"caisson"|"bouche", x, y, debit, diametre}],
-  troncons:  [{id, de, a, debit, diametre, longueur, vitesse, pertes_charge, singularites:[{type,k}]}],
+  troncons:  [{id, de, a, debit, diametre, longueur, vitesse, pertes_charge, singularites:[{type,k}],
+               debit_manuel, diametre_manuel, longueur_manuel}],  // drapeaux : true = valeur saisie conservée par le recalcul
   jonctions: [{id, type:"jonction", x, y, subtype:"T"|"Y"}]
 }
 ```
@@ -377,6 +387,51 @@ reconstruire le DOM pendant la saisie**. Le handler `input` met à jour le
 modèle + le schéma ; le handler `change` (perte de focus) rafraîchit le
 panneau. Voir section 7.1.
 
+### Version 9 — Sélection des gaines selon le NR + corrections du volet dessin
+
+**Sélection des gaines suivant le NR (niveau de bruit) voulu** :
+
+- Nouvelle table de correspondance **NR → vitesse max admissible en gaine**
+  (`CFG.nr_vitesse_max`, aussi dans `diametres_nf.json` et éditable dans le
+  panneau Configuration au format `25=4;30=5`). Valeurs par défaut :
+  NR 15→2,5 ; 20→3 ; 25→4 ; 30→5 ; 35→6 ; 40→8 ; 45→10 m/s (ordres de grandeur
+  usuels, ajustables selon le projet).
+- Sélecteur **« Dimensionnement gaines »** dans la barre d'outils du dessin :
+  Habitation / Combles / NR xx. La vitesse retenue (`VDIM`) sert à calculer
+  le diamètre commercial de chaque tronçon. Le même préréglage est proposé
+  dans le tableur (« Préréglage… » applique la vitesse à toutes les lignes).
+- Le choix est persisté dans le projet JSON (`vdim_src`) et restauré à l'import.
+- La barre de statut rappelle le dimensionnement en cours
+  (ex. « Ø dimensionnés à 4 m/s (NR 25) »).
+
+**Corrections du volet dessin** :
+
+1. **Plantage au démarrage (cause racine du « dessin qui marche mal »)** :
+   `uid()` utilisait un compteur global partagé, donc le réseau de démo
+   recevait les IDs `caisson1, bouche2, bouche3, jonction4, T5…` tandis que
+   le code d'initialisation référençait `bouche1`, `jonction1`, `T1` →
+   `TypeError` à la fin du script, réseau de démo incohérent et tronçons
+   non tracés. `uid()` utilise désormais un compteur **par préfixe** avec
+   boucle d'unicité : `caisson1, bouche1, jonction1, T1…`.
+2. **Zoom tronqué** : le zoom se faisait par `transform: scale()`, qui ne
+   modifie pas la zone scrollable — à fort zoom, une partie du schéma
+   devenait inaccessible. Le zoom passe désormais par la **taille CSS du
+   SVG** (viewBox `0 0 2000 1400`) : tout le contenu reste atteignable au
+   défilement. L'export PDF nettoie ces styles inline sur le clone.
+3. **Mode Déplacement** : cliquer un élément pour le déplacer repassait
+   systématiquement en mode « Sélection » (`selectNode` forçait le mode) ;
+   il fallait re-cliquer « Déplacement » à chaque fois. Le mode est
+   maintenant conservé.
+4. **Champs tronçon sans effet** : débit, diamètre et longueur saisis à la
+   main étaient écrasés par le recalcul automatique. Chaque champ a désormais
+   une case **« manuel »** (cochée automatiquement dès la saisie) ; le
+   recalcul respecte les valeurs manuelles. Drapeaux `debit_manuel` /
+   `diametre_manuel` / `longueur_manuel` exportés dans le JSON du projet
+   (rétro-compatibles à l'import).
+5. **Divers** : clic sur le canevas vide = désélection ; Échap annule aussi
+   une connexion en cours ; l'export DXF respecte le mode « Angles droits »
+   (gaines en deux segments H/V au lieu d'une diagonale).
+
 ---
 
 ## 7. Points d'attention pour la reprise
@@ -475,6 +530,6 @@ Pour recharger après une modification : Ctrl+F5 (ignore le cache).
 
 ---
 
-*Document généré le 24 août 2026, mis à jour à chaque évolution (versions 1 à 8).
+*Document généré le 24 août 2026, mis à jour à chaque évolution (versions 1 à 9).
 L'application a été développée itérativement à partir du cahier des charges
 `intrsuctions.txt`, en suivant les retours utilisateur à chaque version.*
