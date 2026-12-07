@@ -1,0 +1,288 @@
+J'aimerais créer une application pour Windows, idéalement sans installation car impossible sur mon PC pro me permettant de calculer automatiquement les diamètre de ventilation avec les caractéristiques suivantes : 
+
+---
+
+## **1. Spécifications techniques détaillées**
+
+---
+### **A. Normes et données de référence (France)**
+**Diamètres commerciaux** (selon NF DTU 65.14 et pratiques courantes) :
+`[80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1000]` mm.
+*À intégrer dans un fichier de configuration modifiable (ex: `diametres_nf.json`).*
+
+**Vitesses maximales par défaut** :
+- Habitations : **4 m/s**.
+- Combles : **6 m/s**.
+- *Paramétrable par l’utilisateur.*
+
+**Pertes de charge** :
+- **Formule** : ΔP = λ × (L/D) × (ρ × V²)/2
+  - λ (coefficient de frottement) : **0.02** (acier galvanisé, approximation standard).
+  - L : Longueur du tronçon (m).
+  - D : Diamètre (m).
+  - ρ (masse volumique de l’air) : **1.2 kg/m³** (à 20°C).
+  - V : Vitesse (m/s).
+- **Singularités** (coude, T, etc.) :
+  - Coefficients K à appliquer (ex: coude 90° = **0.25**, T = **0.5**).
+  - *Source* : Tableaux de pertes de charge des fabricants (ex: Aldes, Atlantic).
+
+---
+---
+### **B. Module Tableur (Volet 1)**
+**Fonctionnalités** :
+- **Entrées** :
+  - Débit (m³/h) par ligne.
+  - Vitesse max (m/s) **globale ou par ligne**.
+- **Sorties** :
+  - Diamètre commercial **supérieur ou égal** au diamètre théorique.
+  - Vitesse réelle (m/s) avec le diamètre sélectionné.
+  - **Pertes de charge linéaires** (Pa/m) pour chaque ligne.
+- **Exemple** :
+  | Débit (m³/h) | Vitesse max (m/s) | Diamètre (mm) | Vitesse réelle (m/s) | Pertes de charge (Pa/m) |
+  |--------------|-------------------|---------------|-----------------------|--------------------------|
+  | 500          | 4                 | 200           | 3.54                  | 0.82                     |
+
+**Formules** :
+1. Débit en m³/s : `Q = Débit (m³/h) / 3600`.
+2. Diamètre théorique : `D = sqrt((4 × Q) / (π × V_max))`.
+3. Diamètre commercial : **Premier diamètre ≥ D théorique** dans la liste NF.
+4. Vitesse réelle : `V = (4 × Q) / (π × D²)`.
+5. Pertes de charge : `ΔP/L = λ × (1/D) × (ρ × V²)/2`.
+
+---
+---
+### **C. Module Dessin de Réseau (Volet 2)**
+**Fonctionnalités** :
+1. **Éléments du réseau** :
+   - **Gaines** : Tracées en angles droits (coordonnées x/y).
+   - **Bouches** : Débit ou diamètre entrée/sortie.
+   - **Caissons** : Débit total, type (insufflation/extraction).
+   - **Jonctions** : T, Y, coudes (avec coefficients K prédéfinis).
+   - **Noms des tronçons** : Générés automatiquement (ex: `T1`, `T2`) ou personnalisables.
+
+2. **Calculs automatiques** :
+   - **Foisonnement** : Somme brute des débits en amont.
+   - **Diamètre** : Calculé pour chaque tronçon (comme dans le tableur).
+   - **Pertes de charge** :
+     - Linéaires (par tronçon) + singularités (coude, T, etc.).
+     - **Pertes totales** par tronçon = Σ(ΔP linéaire + ΔP singularités).
+   - **Vérification de cohérence** :
+     - Pas de boucle fermée.
+     - Chaque bouche/caisson doit être connecté à une gaine.
+     - Débit entrant = débit sortant pour chaque jonction.
+
+3. **Export** :
+   - **PDF** :
+     - Schéma du réseau avec noms des tronçons.
+     - Tableau récapitulatif :
+       | Tronçon | Débit (m³/h) | Diamètre (mm) | Vitesse (m/s) | Pertes de charge (Pa) | Longueur (m) |
+       |---------|--------------|---------------|---------------|------------------------|--------------|
+       | T1      | 500          | 200           | 3.54          | 41.0                   | 5.0          |
+   - **DXF** : Pour compatibilité avec AutoCAD/BricsCAD.
+   - **JSON** : Sauvegarde/import du projet.
+
+**Exemple de schéma** :
+```
+Caisson (500 m³/h)
+   |
+[T1: D=250mm, ΔP=50Pa]
+   |
++--+--+
+T2    T3
+(200m³/h) (300m³/h)
+```
+*Tableau associé* :
+- T1 : 500 m³/h, 250 mm, 3.54 m/s, ΔP = 50 Pa (linéaire + 1 coude).
+- T2 : 200 m³/h, 160 mm, 2.78 m/s, ΔP = 30 Pa.
+
+---
+---
+### **D. Interface Graphique (Sobre)**
+**Volet 1 (Tableur)** :
+- Grille type Excel avec colonnes fixes (Débit, Vitesse max, Diamètre, Vitesse réelle, Pertes de charge).
+- Boutons : **Ajouter une ligne**, **Exporter CSV/PDF**, **Importer CSV**.
+
+**Volet 2 (Dessin)** :
+- **Barre d’outils** :
+  - Ajouter une gaine / bouche / caisson / jonction.
+  - Mode "Déplacement" (glisser-déposer).
+  - Mode "Connexion" (relier les éléments).
+- **Propriétés** :
+  - Clic sur un élément → panneau latéral pour éditer (débit, diamètre, type, etc.).
+- **Affichage** :
+  - Couleurs : Gaines en noir, bouches en bleu, caissons en rouge.
+  - Noms des tronçons **affichés sur le schéma**.
+- **Barre de statut** :
+  - Avertissements en temps réel (ex: "Réseau incohérent : boucle détectée").
+
+---
+---
+### **E. Contraintes de déploiement**
+**Solution recommandée** : **Application Electron** (JavaScript/HTML/CSS).
+- **Pourquoi** :
+  - Portable (fichier .exe ou dossier autonome).
+  - Pas besoin de Python ou d’installation complexe.
+  - Intègre facilement des librairies pour :
+    - Le dessin (Fabric.js ou SVG.js).
+    - Le tableur (Handsontable.js).
+    - L’export PDF (jsPDF + html2canvas).
+    - L’export DXF (librairie comme `dxf-writer`).
+
+**Alternatives** :
+1. **Python + PyQt** :
+   - Compilé en .exe avec PyInstaller.
+   - Librairies : `PyQt5` (interface), `matplotlib` (dessin), `reportlab` (PDF), `ezdxf` (DXF).
+   - *Inconvénient* : Taille de l’exécutable plus grande (~50-100 Mo).
+2. **Web locale (HTML/JS)** :
+   - Dossier à copier avec un serveur local (ex: `python -m http.server`).
+   - *Limite* : Moins intuitif pour l’utilisateur final.
+
+---
+---
+## **2. Structure des données (JSON)**
+```json
+{
+  "metadata": {
+    "norme": "NF DTU 65.14",
+    "vitesse_max_defaut": {"habitation": 4, "combles": 6},
+    "diametres_commerciaux": [80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1000],
+    "coefficient_frottement": 0.02,
+    "masse_volumique_air": 1.2
+  },
+  "tableur": [
+    {
+      "id": 1,
+      "debit": 500,
+      "vitesse_max": 4,
+      "diametre": 200,
+      "vitesse_reelle": 3.54,
+      "pertes_charge_lineaire": 0.82
+    }
+  ],
+  "reseau": {
+    "elements": [
+      {"id": "caisson1", "type": "caisson", "x": 0, "y": 0, "debit": 500, "diametre": 250},
+      {"id": "bouche1", "type": "bouche", "x": 100, "y": 50, "debit": 200, "diametre": 160},
+      {"id": "bouche2", "type": "bouche", "x": 100, "y": -50, "debit": 300, "diametre": 200}
+    ],
+    "troncons": [
+      {
+        "id": "T1",
+        "de": "caisson1",
+        "a": "jonction1",
+        "debit": 500,
+        "diametre": 250,
+        "longueur": 5.0,
+        "vitesse": 3.54,
+        "pertes_charge": 50.0,
+        "singularites": [{"type": "coude", "k": 0.25}]
+      },
+      {
+        "id": "T2",
+        "de": "jonction1",
+        "a": "bouche1",
+        "debit": 200,
+        "diametre": 160,
+        "longueur": 3.0,
+        "vitesse": 2.78,
+        "pertes_charge": 30.0,
+        "singularites": []
+      }
+    ],
+    "jonctions": [
+      {"id": "jonction1", "x": 50, "y": 0, "type": "T"}
+    ]
+  }
+}
+```
+
+---
+---
+## **3. Exemple de code (JavaScript pour Electron)**
+### **A. Calcul du diamètre et des pertes de charge**
+```javascript
+// Données de base
+const DIAMETRES_NF = [80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1000];
+const LAMBDA = 0.02; // Coefficient de frottement
+const RHO = 1.2; // Masse volumique de l'air (kg/m³)
+
+// Fonction pour calculer le diamètre commercial
+function calculerDiametre(debit, vitesseMax) {
+  const Q = debit / 3600; // m³/s
+  const D_theorique = Math.sqrt((4 * Q) / (Math.PI * vitesseMax)); // m
+  const D_mm = D_theorique * 1000;
+  // Trouver le premier diamètre commercial >= D_mm
+  for (const d of DIAMETRES_NF) {
+    if (d >= D_mm) return d;
+  }
+  return DIAMETRES_NF[DIAMETRES_NF.length - 1]; // Retourne le plus grand si aucun ne convient
+}
+
+// Fonction pour calculer les pertes de charge linéaires (Pa/m)
+function pertesChargeLineaires(debit, diametre) {
+  const Q = debit / 3600;
+  const D = diametre / 1000; // m
+  const V = (4 * Q) / (Math.PI * D * D); // m/s
+  return LAMBDA * (1 / D) * (RHO * V * V) / 2;
+}
+
+// Exemple d'utilisation
+const debit = 500; // m³/h
+const vitesseMax = 4; // m/s
+const diametre = calculerDiametre(debit, vitesseMax);
+const pertes = pertesChargeLineaires(debit, diametre);
+console.log(`Diamètre: ${diametre} mm, Pertes: ${pertes.toFixed(2)} Pa/m`);
+```
+
+### **B. Génération du PDF (avec jsPDF)**
+```javascript
+import { jsPDF } from "jspdf";
+import html2canvas from "html2canvas";
+
+async function genererPDF() {
+  // Capturer le schéma (div avec id="reseau")
+  const canvas = await html2canvas(document.getElementById("reseau"));
+  const imgData = canvas.toDataURL("image/png");
+
+  // Créer le PDF
+  const pdf = new jsPDF();
+  pdf.addImage(imgData, "PNG", 10, 10, 180, 100);
+
+  // Ajouter le tableau récapitulatif
+  pdf.text("Récapitulatif des tronçons:", 10, 120);
+  pdf.autoTable({
+    startY: 130,
+    head: [["Tronçon", "Débit (m³/h)", "Diamètre (mm)", "Pertes (Pa)"]],
+    body: [
+      ["T1", "500", "250", "50.0"],
+      ["T2", "200", "160", "30.0"]
+    ]
+  });
+
+  pdf.save("reseau_ventilation.pdf");
+}
+```
+
+---
+---
+## **4. Recommandations pour l’IA**
+1. **Priorité** :
+   - Commencer par le **module tableur** (plus simple) pour valider les calculs.
+   - Puis ajouter le **module dessin** avec vérification de cohérence.
+   - Enfin, intégrer les **pertes de charge** et l’**export PDF/DXF**.
+
+2. **Librairies clés** (pour Electron) :
+   - **Interface** : Electron + HTML/CSS.
+   - **Tableur** : [Handsontable](https://handsontable.com/).
+   - **Dessin** : [Fabric.js](http://fabricjs.com/) (pour manipuler les éléments SVG).
+   - **PDF** : [jsPDF](https://parall.ax/products/jspdf) + [html2canvas](https://html2canvas.hertzen.com/).
+   - **DXF** : [dxf-writer](https://www.npmjs.com/package/dxf-writer).
+
+3. **Tests unitaires** :
+   - Vérifier que :
+     - Le diamètre calculé est toujours **≥ diamètre théorique**.
+     - Les pertes de charge sont **cohérentes** avec les formules.
+     - Le réseau est **toujours cohérent** (pas de boucle, débits équilibrés).
+
+
+Tu as carte blanche concernant les technoologies à employer ou les choix techniques en géénral.

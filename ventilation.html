@@ -1,0 +1,1420 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Calcul Ventilation</title>
+<style>
+  :root{
+    --bg:#f4f5f7; --panel:#ffffff; --border:#d0d4da; --ink:#1f2430; --muted:#6b7280;
+    --accent:#2f6fed; --red:#c0392b; --blue:#2f6fed; --green:#1e8449; --amber:#b7791f;
+    --gaine:#111; --bouche:#2f6fed; --caisson:#c0392b; --jonction:#444;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;font-size:13px;color:var(--ink);background:var(--bg)}
+  header{display:flex;align-items:center;gap:14px;padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--border)}
+  header h1{font-size:15px;margin:0;font-weight:600}
+  .tabs{display:flex;gap:6px;margin-left:14px}
+  .tab{padding:6px 12px;border:1px solid var(--border);background:#fff;border-radius:6px;cursor:pointer;font-size:12px}
+  .tab.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .spacer{flex:1}
+  button{font-family:inherit;font-size:12px;cursor:pointer;border:1px solid var(--border);background:#fff;border-radius:5px;padding:5px 9px}
+  button:hover{background:#eef1f5}
+  button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+  button.primary:hover{background:#2553c7}
+  button.danger{color:var(--red)}
+  .toolbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--border)}
+  .toolbar .grp{display:flex;gap:6px;align-items:center;padding-right:10px;border-right:1px solid var(--border);margin-right:4px}
+  .toolbar .grp:last-child{border-right:0}
+  .toolbar label{font-size:11px;color:var(--muted)}
+  main{display:flex;flex-direction:column;height:calc(100vh - 92px)}
+  .volet{flex:1;display:none;flex-direction:column;overflow:hidden}
+  .volet.active{display:flex}
+  /* Tableur */
+  .table-wrap{flex:1;overflow:auto;padding:10px 14px}
+  table.grid{border-collapse:collapse;width:100%;background:#fff}
+  table.grid th,table.grid td{border:1px solid var(--border);padding:5px 7px;text-align:right;white-space:nowrap}
+  table.grid th{background:#eef1f5;font-weight:600;position:sticky;top:0;z-index:1}
+  table.grid td.idx{background:#f8f9fb;color:var(--muted);text-align:center;width:34px}
+  table.grid input,table.grid select{border:0;width:100%;font:inherit;text-align:right;background:transparent;padding:0}
+  table.grid input:focus,table.grid select:focus{outline:2px solid var(--accent);border-radius:2px;background:#fff}
+  table.grid select{text-align:center;padding:2px 4px}
+  table.grid input:disabled{color:var(--muted);background:transparent;opacity:0.5}
+  table.grid td.out{color:#1f2430}
+  table.grid tr.sel td{background:#eaf1ff}
+  .hint{color:var(--muted);font-size:11px;padding:0 14px 8px}
+  /* Dessin */
+  .draw-area{flex:1;display:flex;overflow:hidden}
+  #svg-wrap{flex:1;overflow:auto;background:
+    linear-gradient(#e9ecef 1px,transparent 1px) 0 0/20px 20px,
+    linear-gradient(90deg,#e9ecef 1px,transparent 1px) 0 0/20px 20px,
+    #fbfbfc;}
+  #svg{display:block}
+  .props{width:260px;border-left:1px solid var(--border);background:var(--panel);padding:10px;overflow:auto}
+  .props h3{margin:0 0 8px;font-size:13px}
+  .props .field{margin-bottom:8px}
+  .props label{display:block;font-size:11px;color:var(--muted);margin-bottom:2px}
+  .props input,.props select{width:100%;padding:4px 6px;border:1px solid var(--border);border-radius:4px;font:inherit}
+  .props .row{display:flex;gap:6px}
+  .props .row>div{flex:1}
+  .empty{color:var(--muted);font-size:12px;font-style:italic}
+  .statusbar{padding:5px 14px;background:#eef1f5;border-top:1px solid var(--border);font-size:11px;min-height:22px}
+  .statusbar .ok{color:var(--green)}
+  .statusbar .warn{color:var(--amber)}
+  .statusbar .err{color:var(--red)}
+  /* config */
+  .cfg-row{display:flex;gap:6px;align-items:center}
+  .cfg-row input{width:90px;padding:3px 5px;border:1px solid var(--border);border-radius:4px;font:inherit;text-align:right}
+  details.cfg{padding:0 14px 6px;background:var(--panel);border-bottom:1px solid var(--border)}
+  details.cfg summary{cursor:pointer;padding:6px 0;font-weight:600;font-size:12px}
+  .cfg-grid{display:flex;flex-wrap:wrap;gap:14px;padding:8px 0}
+  .cfg-grid .field label{font-size:11px;color:var(--muted);display:block;margin-bottom:2px}
+  .cfg-grid input{padding:3px 5px;border:1px solid var(--border);border-radius:4px;font:inherit;text-align:right;width:120px}
+  .chips{display:flex;flex-wrap:wrap;gap:4px;max-width:520px}
+  .chip{display:inline-flex;align-items:center;gap:4px;background:#eef1f5;border:1px solid var(--border);border-radius:12px;padding:2px 8px;font-size:11px}
+  .chip button{border:0;background:transparent;color:var(--red);padding:0 2px;font-size:13px;line-height:1}
+  .seg{display:inline-flex;border:1px solid var(--border);border-radius:6px;overflow:hidden}
+  .seg button{border:0;border-radius:0;background:#fff}
+  .seg button.active{background:var(--accent);color:#fff}
+  .badge{font-size:10px;padding:1px 6px;border-radius:8px;background:#eef1f5;color:var(--muted);border:1px solid var(--border)}
+  .tool-btn.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+  svg .sel{outline:2px dashed var(--accent)}
+  .ghost{opacity:.5}
+  /* chemin critique (réseau le plus défavorisé) */
+  svg .crit{stroke:var(--amber);stroke-width:9;opacity:0.45;stroke-linecap:round;pointer-events:none}
+  #volet-dessin.locked #svg{cursor:not-allowed}
+  .tool-btn:disabled,.seg button:disabled,#draw-del:disabled,#draw-clear:disabled{opacity:.4;cursor:not-allowed}
+  .profil{margin-top:8px}
+  .profil svg{width:100%;height:auto;background:#fbfbfc;border:1px solid var(--border);border-radius:4px}
+  .crit-info{font-size:11px;color:var(--muted);margin:6px 0;line-height:1.4}
+  .crit-info b{color:var(--amber)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Calcul Ventilation</h1>
+  <div class="tabs">
+    <div class="tab active" data-volet="tableur">1. Tableur</div>
+    <div class="tab" data-volet="dessin">2. Dessin réseau</div>
+  </div>
+  <div class="spacer"></div>
+  <button id="btn-import-json" title="Importer un projet .json">Importer projet</button>
+  <button id="btn-export-json" class="primary">Sauver projet (JSON)</button>
+</header>
+
+<details class="cfg">
+  <summary>Configuration (NF DTU 65.14) — modifiable, persistée localement</summary>
+  <div class="cfg-grid">
+    <div class="field">
+      <label>Diamètres commerciaux (mm)</label>
+      <div class="chips" id="cfg-diametres"></div>
+      <div class="cfg-row" style="margin-top:4px">
+        <input id="cfg-new-dia" type="number" placeholder="ajouter">
+        <button id="cfg-add-dia">Ajouter</button>
+      </div>
+    </div>
+    <div class="field">
+      <label>Vitesse max habitation (m/s)</label>
+      <input id="cfg-v-hab" type="number" step="0.1">
+    </div>
+    <div class="field">
+      <label>Vitesse max combles (m/s)</label>
+      <input id="cfg-v-combles" type="number" step="0.1">
+    </div>
+    <div class="field">
+      <label>Coefficient de frottement λ</label>
+      <input id="cfg-lambda" type="number" step="0.001">
+    </div>
+    <div class="field">
+      <label>Masse volumique air ρ (kg/m³)</label>
+      <input id="cfg-rho" type="number" step="0.01">
+    </div>
+    <div class="field">
+      <label>Coefficients de singularité K</label>
+      <div class="cfg-row">
+        <span class="badge">coude 90° <input id="cfg-k-coude" type="number" step="0.01" style="width:60px"></span>
+        <span class="badge">T <input id="cfg-k-tee" type="number" step="0.01" style="width:60px"></span>
+        <span class="badge">Y <input id="cfg-k-y" type="number" step="0.01" style="width:60px"></span>
+      </div>
+    </div>
+    <div class="field">
+      <label>Configuration</label>
+      <div class="cfg-row">
+        <button id="cfg-export">Exporter config (.json)</button>
+        <button id="cfg-import">Importer config</button>
+        <button id="cfg-reset">Réinitialiser</button>
+      </div>
+    </div>
+  </div>
+</details>
+
+<main>
+  <!-- VOLET 1 : TABLEUR -->
+  <section class="volet active" id="volet-tableur">
+    <div class="toolbar">
+      <div class="grp">
+        <label>Vitesse max globale</label>
+        <input id="tbl-vglobal" type="number" step="0.1" value="4" style="width:70px;text-align:right;padding:3px 5px;border:1px solid var(--border);border-radius:4px">
+        <button id="tbl-apply-vglobal" title="Appliquer à toutes les lignes">Appliquer tout</button>
+      </div>
+      <div class="grp">
+        <button id="tbl-add">+ Ligne</button>
+        <button id="tbl-del" class="danger">− Ligne</button>
+        <button id="tbl-clear">Vider</button>
+      </div>
+      <div class="grp">
+        <button id="tbl-import-csv">Importer CSV</button>
+        <button id="tbl-export-csv">Exporter CSV</button>
+        <button id="tbl-export-pdf" class="primary">Exporter PDF</button>
+      </div>
+      <div class="grp">
+        <span class="badge" id="tbl-count">0 lignes</span>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="grid" id="tbl">
+        <thead><tr>
+          <th>#</th><th>Débit (m³/h)</th><th>Vitesse max (m/s)</th><th>Forme</th><th>Diam. théo. (mm)</th><th>Diamètre (mm)</th><th>Côté A (mm)</th><th>Côté B (mm)</th><th>Vitesse réelle (m/s)</th><th>Pertes charge (Pa/m)</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="hint">Rond : D_théorique = √(4·Q/(π·Vmax)), diamètre commercial = premier Ø NF ≥ D_théorique. Rectangle : section A×B, diamètre hydraulique Dh = 2AB/(A+B), V = Q/(A·B). Auto : passe en rectangle quand le Ø rond le plus grand (1000 mm) ne suffit plus à respecter Vmax. V en rouge si &gt; Vmax.</div>
+  </section>
+
+  <!-- VOLET 2 : DESSIN -->
+  <section class="volet" id="volet-dessin">
+    <div class="toolbar">
+      <div class="grp">
+        <label>Ajouter</label>
+        <button class="tool-btn" data-tool="caisson">Caisson</button>
+        <button class="tool-btn" data-tool="bouche">Bouche</button>
+        <button class="tool-btn" data-tool="jonction">Jonction</button>
+      </div>
+      <div class="grp">
+        <label>Mode</label>
+        <div class="seg" id="mode-seg">
+          <button class="active" data-mode="select">Sélection</button>
+          <button data-mode="move">Déplacement</button>
+          <button data-mode="connect">Connexion</button>
+        </div>
+      </div>
+      <div class="grp">
+        <label>Sens d'air</label>
+        <select id="sens-air" style="padding:3px 5px;border:1px solid var(--border);border-radius:4px;font:inherit">
+          <option value="extraction">Extraction (VMC → caisson)</option>
+          <option value="insufflation">Insufflation (double flux → bouches)</option>
+        </select>
+      </div>
+      <div class="grp">
+        <button id="draw-del" class="danger">Supprimer sélection</button>
+        <button id="draw-clear">Vider</button>
+      </div>
+      <div class="grp">
+        <button id="draw-recalc">Recalculer</button>
+      </div>
+      <div class="grp">
+        <label style="display:flex;align-items:center;gap:5px;cursor:pointer" title="Tracer les gaines uniquement à l'horizontale et la verticale">
+          <input type="checkbox" id="lock-critique"> Angles droits (X/Y)
+        </label>
+      </div>
+      <div class="grp">
+        <label>Fond de plan</label>
+        <button id="bg-import" title="Importer une image ou un PDF comme fond de plan">Importer (image/PDF)</button>
+        <button id="bg-del" class="danger" disabled>Retirer</button>
+      </div>
+      <div class="grp">
+        <button id="draw-export-pdf" class="primary">PDF</button>
+        <button id="draw-export-dxf">DXF</button>
+        <button id="draw-export-csv">CSV tronçons</button>
+      </div>
+    </div>
+    <div class="draw-area">
+      <div id="svg-wrap">
+        <svg id="svg" width="2000" height="1400"></svg>
+      </div>
+      <div class="props" id="props">
+        <h3>Propriétés</h3>
+        <div class="empty">Cliquez sur un élément pour l'éditer. Outil « Ajouter » puis clic sur le canevas pour placer.</div>
+      </div>
+    </div>
+    <div class="statusbar" id="statusbar">Prêt.</div>
+  </section>
+</main>
+
+<script>
+"use strict";
+/* ============================================================
+   CONFIG
+   ============================================================ */
+const DEFAULT_CFG = {
+  norme:"NF DTU 65.14",
+  vitesse_max_defaut:{habitation:4, combles:6},
+  diametres_commerciaux:[80,100,125,160,200,250,315,400,500,630,800,1000],
+  coefficient_frottement:0.02,
+  masse_volumique_air:1.2,
+  k:{coude:0.25, tee:0.5, y:0.3}
+};
+let CFG = loadCfg();
+
+function loadCfg(){
+  try{ const s = localStorage.getItem("vent_cfg"); if(s){ return Object.assign({}, DEFAULT_CFG, JSON.parse(s)); } }catch(e){}
+  return JSON.parse(JSON.stringify(DEFAULT_CFG));
+}
+function saveCfg(){ localStorage.setItem("vent_cfg", JSON.stringify(CFG)); }
+
+/* ============================================================
+   CALCULS
+   ============================================================ */
+function diametresTries(){ return CFG.diametres_commerciaux.slice().sort((a,b)=>a-b); }
+
+function calculerDiametreTheorique(debit, vitesseMax){
+  const Q = debit/3600;
+  return Math.sqrt((4*Q)/(Math.PI*vitesseMax))*1000; // mm
+}
+function calculerDiametreCommercial(debit, vitesseMax){
+  const Dmm = calculerDiametreTheorique(debit, vitesseMax);
+  const list = diametresTries();
+  for(const d of list){ if(d >= Dmm) return d; }
+  return list.length? list[list.length-1] : Math.ceil(Dmm);
+}
+function vitesseReelle(debit, diametre){
+  const Q = debit/3600, D = diametre/1000;
+  return (4*Q)/(Math.PI*D*D);
+}
+function pertesChargeLineaires(debit, diametre){
+  const D = diametre/1000;
+  const V = vitesseReelle(debit, diametre);
+  return CFG.coefficient_frottement*(1/D)*(CFG.masse_volumique_air*V*V)/2; // Pa/m
+}
+function perteSingularite(debit, diametre, k){
+  const V = vitesseReelle(debit, diametre);
+  return k*(CFG.masse_volumique_air*V*V)/2; // Pa
+}
+
+/* ============================================================
+   TABLEUR
+   ============================================================ */
+let TABLEUR = [ {id:1, debit:500, vitesse_max:4, forme:"auto", diametre:0, coteA:0, coteB:0, dia_manuel:false, rect_manuel:false} ];
+let tblSel = null;
+
+// Plus grand diamètre commercial rond disponible
+function diametreMaxRond(){ const l=diametresTries(); return l.length? l[l.length-1] : 1000; }
+
+// Calcul complet d'une ligne (rond ou rectangulaire)
+// forceForm : forme affichée à figer pour la mise à jour en direct (sinon résout "auto")
+function computeRow(r, forceForm){
+  const debit = num(r.debit), vmax = num(r.vitesse_max);
+  if(debit<=0 || vmax<=0) return {forme_res:"rond", Dth:0, dim1:0, dim2:0, V:0, dp:0};
+  const Q = debit/3600;
+  const Dth = Math.sqrt((4*Q)/(Math.PI*vmax))*1000; // mm théorique rond
+  let forme = forceForm || r.forme || "auto";
+  if(forme==="auto") forme = (Dth <= diametreMaxRond()) ? "rond" : "rect";
+  let dim1, dim2, Dh, section, V, dp;
+  if(forme==="rond"){
+    let D = (r.dia_manuel && r.diametre>0) ? r.diametre : calculerDiametreCommercial(debit, vmax);
+    if(!r.dia_manuel) r.diametre = D;
+    dim1 = D; dim2 = 0;
+    section = Math.PI*(D/1000)*(D/1000)/4;
+    V = Q/section;
+    Dh = D/1000;
+  } else {
+    let A, B;
+    if(r.rect_manuel && r.coteA>0 && r.coteB>0){
+      A = r.coteA; B = r.coteB;
+    } else {
+      let cote = Math.sqrt(Q/vmax)*1000; // section carrée au plus près de Vmax
+      cote = Math.ceil(cote/10)*10; // arrondi au 10 mm supérieur
+      A = cote; B = cote;
+      r.coteA = A; r.coteB = B;
+    }
+    dim1 = A; dim2 = B;
+    section = (A/1000)*(B/1000);
+    V = Q/section;
+    Dh = (2*A*B/(A+B))/1000; // diamètre hydraulique (m)
+  }
+  dp = Dh>0 ? CFG.coefficient_frottement*(1/Dh)*(CFG.masse_volumique_air*V*V)/2 : 0;
+  return {forme_res:forme, Dth, dim1, dim2, V, dp};
+}
+
+function tblRender(){
+  const tb = document.querySelector("#tbl tbody");
+  tb.innerHTML = "";
+  TABLEUR.forEach((r,i)=>{
+    const c = computeRow(r);
+    if(c.forme_res==="rond") r.diametre = c.dim1; else { r.coteA=c.dim1; r.coteB=c.dim2; }
+    r.vitesse_reelle = c.V; r.pertes_charge_lineaire = c.dp;
+    const isRond = c.forme_res==="rond";
+    const tr = document.createElement("tr");
+    tr.dataset.rid = r.id;
+    tr.dataset.forme = c.forme_res;
+    if(tblSel===r.id) tr.classList.add("sel");
+    tr.innerHTML = `
+      <td class="idx">${i+1}</td>
+      <td><input type="number" data-f="debit" value="${fmtIn(r.debit)}"></td>
+      <td><input type="number" data-f="vitesse_max" value="${fmtIn(r.vitesse_max)}"></td>
+      <td><select data-f="forme"><option value="auto" ${r.forme==="auto"?"selected":""}>Auto</option><option value="rond" ${r.forme==="rond"?"selected":""}>Rond</option><option value="rect" ${r.forme==="rect"?"selected":""}>Rectangle</option></select></td>
+      <td class="out" data-out="dth">${c.Dth? c.Dth.toFixed(1):"—"}</td>
+      <td><input type="number" data-f="diametre" value="${isRond?fmtIn(c.dim1):""}" ${isRond?"":"disabled"}></td>
+      <td><input type="number" data-f="coteA" value="${!isRond?fmtIn(c.dim1):""}" ${!isRond?"":"disabled"}></td>
+      <td><input type="number" data-f="coteB" value="${!isRond?fmtIn(c.dim2):""}" ${!isRond?"":"disabled"}></td>
+      <td class="out" data-out="v" ${(c.V>num(r.vitesse_max)&&num(r.vitesse_max)>0)?'style="color:var(--red)"':''}>${c.V? c.V.toFixed(2):"—"}</td>
+      <td class="out" data-out="dp">${c.dp? c.dp.toFixed(2):"—"}</td>`;
+    tr.addEventListener("mousedown",e=>{
+      if(e.target.tagName==="INPUT"||e.target.tagName==="SELECT") return;
+      tblSelectOnly(r.id);
+    });
+    tr.querySelectorAll("input,select").forEach(inp=>{
+      inp.addEventListener("mousedown",e=>e.stopPropagation());
+      if(inp.tagName==="SELECT"){
+        inp.addEventListener("change",e=>{ r.forme=e.target.value; r.dia_manuel=false; r.rect_manuel=false; tblRender(); });
+      } else {
+        inp.addEventListener("input",e=>{
+          const f = e.target.dataset.f;
+          r[f] = parseFloat(e.target.value)||0;
+          if(f==="diametre") r.dia_manuel = true;
+          if(f==="coteA"||f==="coteB") r.rect_manuel = true;
+          updateRowOutputs(tr, r);
+        });
+        inp.addEventListener("change",tblRender);
+      }
+    });
+    tb.appendChild(tr);
+  });
+  document.getElementById("tbl-count").textContent = TABLEUR.length+" ligne(s)";
+}
+
+// Mise à jour en direct des cellules de sortie (sans reconstruire la ligne => préserve le focus)
+function updateRowOutputs(tr, r){
+  const dispForm = tr.dataset.forme;
+  const c = computeRow(r, dispForm);
+  r.vitesse_reelle = c.V; r.pertes_charge_lineaire = c.dp;
+  if(c.forme_res==="rond") r.diametre = c.dim1; else { r.coteA=c.dim1; r.coteB=c.dim2; }
+  const dth = tr.querySelector('[data-out="dth"]');
+  const v = tr.querySelector('[data-out="v"]');
+  const dp = tr.querySelector('[data-out="dp"]');
+  if(dth) dth.textContent = c.Dth? c.Dth.toFixed(1):"—";
+  if(v){ v.textContent = c.V? c.V.toFixed(2):"—";
+         v.style.color = (c.V>num(r.vitesse_max)&&num(r.vitesse_max)>0) ? "var(--red)" : ""; }
+  if(dp) dp.textContent = c.dp? c.dp.toFixed(2):"—";
+}
+function tblSelectOnly(id){
+  tblSel=id;
+  document.querySelectorAll("#tbl tbody tr").forEach(tr=>{
+    tr.classList.toggle("sel", tr.dataset.rid==String(id));
+  });
+}
+function fmtIn(n){ return Number.isFinite(n)? String(n) : ""; }
+function num(x){ const n=parseFloat(x); return Number.isFinite(n)?n:0; }
+
+function newRow(){ return {id:Date.now(), debit:0, vitesse_max:CFG.vitesse_max_defaut.habitation, forme:"auto", diametre:0, coteA:0, coteB:0, dia_manuel:false, rect_manuel:false}; }
+function tblAdd(){ TABLEUR.push(newRow()); tblRender(); }
+function tblDel(){ if(tblSel){ TABLEUR = TABLEUR.filter(r=>r.id!==tblSel); tblSel=null; } else if(TABLEUR.length){ TABLEUR.pop(); } tblRender(); }
+function tblClear(){ TABLEUR=[]; tblRender(); }
+
+function tblExportCSV(){
+  const head=["debit_m3h","vitesse_max","forme","diametre_mm","coteA_mm","coteB_mm","vitesse_reelle_ms","pertes_charge_Pa_m"];
+  const rows = TABLEUR.map(r=>{
+    const c = computeRow(r);
+    const dim = c.forme_res==="rond" ? c.dim1 : "";
+    const A = c.forme_res==="rect" ? c.dim1 : "";
+    const B = c.forme_res==="rect" ? c.dim2 : "";
+    return [r.debit,r.vitesse_max,c.forme_res,dim,A,B,c.V.toFixed(3),c.dp.toFixed(3)].join(";");
+  });
+  download("tableur_ventilation.csv", "\ufeff"+[head.join(";"),...rows].join("\r\n"), "text/csv");
+}
+function tblImportCSV(){
+  pickFile(".csv", txt=>{
+    const lines = txt.split(/\r?\n/).filter(l=>l.trim());
+    TABLEUR = [];
+    lines.forEach((line,i)=>{
+      if(i===0 && isNaN(parseFloat(line.split(/[;,]/)[0]))) return; // skip header
+      const p = line.split(/[;,]/);
+      const r = newRow();
+      r.debit = parseFloat(p[0])||0;
+      r.vitesse_max = parseFloat(p[1])||CFG.vitesse_max_defaut.habitation;
+      // colonnes optionnelles (rétro-compatible)
+      if(p[2]==="rond"||p[2]==="rect"||p[2]==="auto"){ r.forme=p[2]; if(p[3]&&parseFloat(p[3])>0){r.diametre=parseFloat(p[3]);r.dia_manuel=true;} if(p[4]&&parseFloat(p[4])>0){r.coteA=parseFloat(p[4]);r.rect_manuel=true;} if(p[5]&&parseFloat(p[5])>0){r.coteB=parseFloat(p[5]);r.rect_manuel=true;} }
+      TABLEUR.push(r);
+    });
+    tblRender();
+  });
+}
+
+/* ============================================================
+   RESEAU (Volet 2)
+   ============================================================ */
+let RESEAU = { elements:[], troncons:[], jonctions:[] };
+let mode = "select";
+let tool = null;
+let selId = null;
+let connectFrom = null;
+let SVG_SCALE = 1; // facteur de zoom du canevas (déclaré tôt pour éviter la TDZ)
+let drag = null;
+let nextId = 1;
+let ORTHO = false;   // mode angles droits : tronçons tracés en H/V uniquement
+let FOND = null;     // fond de plan : {href, x, y, w, h, opacity}
+let FOND_LOCKED = false;  // verrouiller le déplacement du fond de plan
+let PX_PER_M = 50;        // échelle : nombre de pixels pour 1 mètre (modifiable par calibrage)
+let calib = null;          // calibrage d'échelle en cours : {step, p1:{x,y}}
+
+function uid(prefix){ return prefix + (nextId++); }
+
+function elById(id){ return RESEAU.elements.find(e=>e.id===id) || RESEAU.jonctions.find(e=>e.id===id); }
+function allNodes(){ return RESEAU.elements.concat(RESEAU.jonctions); }
+
+function addElement(type, x, y){
+  const id = uid(type==="caisson"?"caisson":type==="bouche"?"bouche":"jonction");
+  if(type==="jonction"){
+    RESEAU.jonctions.push({id, type:"jonction", x, y, subtype:"T"});
+  }else{
+    const debit = type==="caisson"? 500 : 200;
+    RESEAU.elements.push({id, type, x, y, debit, diametre:0});
+  }
+  recompute(); render(); selectNode(id);
+}
+
+function addTroncon(fromId, toId){
+  if(fromId===toId) return;
+  if(RESEAU.troncons.some(t=>(t.de===fromId&&t.a===toId)||(t.de===toId&&t.a===fromId))) return;
+  const id = uid("T");
+  RESEAU.troncons.push({id, de:fromId, a:toId, debit:0, diametre:0, longueur:0, vitesse:0, pertes_charge:0, singularites:[]});
+  recompute(); render(); selectTroncon(id);
+}
+
+function removeSelected(){
+  if(!selId) return;
+  const inEls = RESEAU.elements.findIndex(e=>e.id===selId);
+  if(inEls>=0){ RESEAU.elements.splice(inEls,1); }
+  else { const j=RESEAU.jonctions.findIndex(e=>e.id===selId); if(j>=0) RESEAU.jonctions.splice(j,1); }
+  if(!RESEAU.troncons.some(t=>t.id===selId)){
+    RESEAU.troncons = RESEAU.troncons.filter(t=>t.de!==selId && t.a!==selId);
+  } else {
+    RESEAU.troncons = RESEAU.troncons.filter(t=>t.id!==selId);
+  }
+  selId=null; recompute(); render(); renderProps();
+}
+
+/* ---- Calcul automatique du réseau ---- */
+function recompute(){
+  // 1. Construire graphe
+  const adj = {};
+  allNodes().forEach(n=>adj[n.id]=[]);
+  RESEAU.troncons.forEach(t=>{
+    adj[t.de] = adj[t.de]||[]; adj[t.a]=adj[t.a]||[];
+    adj[t.de].push({to:t.a, t}); adj[t.a].push({to:t.de, t});
+  });
+  // 2. Trouver caissons (sources)
+  const caissons = RESEAU.elements.filter(e=>e.type==="caisson");
+  // 3. BFS depuis caissons pour orienter + calculer débits par foisonnement (somme brute)
+  //    Pour chaque tronçon, débit = somme des débits des bouches en aval (côté éloigné du caisson).
+  const visited = new Set();
+  const parent = {}; // nodeId -> {from, troncon}
+  const queue = [];
+  caissons.forEach(c=>{ queue.push(c.id); visited.add(c.id); parent[c.id]=null; });
+  // cas sans caisson : on prend n'importe quel noeud pour éviter plantage
+  if(!caissons.length && allNodes().length){
+    queue.push(allNodes()[0].id); visited.add(allNodes()[0].id);
+  }
+  const order = [];
+  while(queue.length){
+    const cur = queue.shift(); order.push(cur);
+    (adj[cur]||[]).forEach(({to,t})=>{
+      if(visited.has(to)) return;
+      visited.add(to); parent[to]={from:cur, troncon:t}; queue.push(to);
+    });
+  }
+  // 4. Pour chaque tronçon, déterminer noeud amont (plus proche caisson) et aval
+  //    + marquer les tronçons appartenant à l'arbre (les autres = boucles)
+  RESEAU.troncons.forEach(t=>{
+    let up, down, intree=false;
+    if(parent[t.a] && parent[t.a].troncon===t){ up=t.de; down=t.a; intree=true; }
+    else if(parent[t.de] && parent[t.de].troncon===t){ up=t.a; down=t.de; intree=true; }
+    else { up=t.de; down=t.a; } // hors arbre (boucle) : arbitraire
+    t._up=up; t._down=down; t._intree=intree;
+  });
+  // 5. Somme des bouches en aval de chaque noeud (DFS dans l'arbre uniquement)
+  const subtreeBouches = {};
+  function sumBouches(nodeId, fromTroncon){
+    if(subtreeBouches[nodeId]!==undefined) return subtreeBouches[nodeId];
+    let total=0;
+    const node = elById(nodeId);
+    if(node && node.type==="bouche") total += num(node.debit);
+    (adj[nodeId]||[]).forEach(({to,t})=>{
+      if(t===fromTroncon) return;
+      // ne suivre que les tronçons de l'arbre descendant (évite le double-comptage des boucles)
+      if(t._intree && t._down===to) total += sumBouches(to, t);
+    });
+    subtreeBouches[nodeId]=total;
+    return total;
+  }
+  RESEAU.troncons.forEach(t=>{
+    // tronçons hors-arbre (boucles) : débit nul, signalés comme incohérents
+    t.debit = t._intree ? sumBouches(t._down, t) : 0;
+  });
+  // 6. Diamètre, vitesse, longueur, pertes
+  RESEAU.troncons.forEach(t=>{
+    const A = elById(t.de), B = elById(t.a);
+    if(A&&B){
+      const dx=Math.abs(A.x-B.x), dy=Math.abs(A.y-B.y);
+      t.longueur = ORTHO ? (dx+dy)/PX_PER_M : Math.hypot(dx,dy)/PX_PER_M;
+    } else t.longueur = 0;
+    t.diametre = t.debit>0 ? calculerDiametreCommercial(t.debit, CFG.vitesse_max_defaut.habitation) : 0;
+    t.vitesse = t.diametre>0 ? vitesseReelle(t.debit, t.diametre) : 0;
+    let pl = t.diametre>0 ? pertesChargeLineaires(t.debit, t.diametre)*t.longueur : 0;
+    let ps = 0;
+    (t.singularites||[]).forEach(s=>{ ps += t.diametre>0? perteSingularite(t.debit,t.diametre,s.k):0; });
+    t.pertes_charge = pl + ps;
+  });
+  // 7. Caisson : débit total = somme des bouches de son sous-arbre (chaque bouche comptée une fois)
+  RESEAU.elements.forEach(e=>{
+    if(e.type==="caisson"){
+      e.debit = Math.round(sumBouches(e.id, null));
+    }
+  });
+  // 8. Chemin critique (réseau le plus défavorisé) : bouche dont la somme des pertes
+  //    de charge vers son caisson est la plus élevée. On remonte l'arbre via `parent`.
+  RESEAU._critique = null;
+  if(caissons.length){
+    let best = null;
+    RESEAU.elements.filter(e=>e.type==="bouche").forEach(b=>{
+      const path = [];
+      let cur = b.id, totalP = 0, totalL = 0, guard = 0;
+      while(parent[cur] && guard++ < 9999){
+        const {from, troncon} = parent[cur];
+        if(!troncon) break;
+        path.unshift(troncon);
+        totalP += troncon.pertes_charge || 0;
+        totalL += troncon.longueur || 0;
+        cur = from;
+        const n = elById(cur);
+        if(n && n.type==="caisson") break;
+      }
+      const reached = elById(cur) && elById(cur).type==="caisson";
+      if(reached && (!best || totalP > best.totalPertes)){
+        best = { boucheId:b.id, caissonId:cur, troncons:path, totalPertes:totalP, totalLongueur:totalL };
+      }
+    });
+    if(best){
+      const points = [{l:0,p:0,label:best.caissonId}];
+      let lcum=0, pcum=0;
+      best.troncons.forEach(t=>{ lcum+=t.longueur; pcum+=t.pertes_charge; points.push({l:lcum,p:pcum,label:t.id,troncon:t}); });
+      best.points = points;
+      RESEAU._critique = best;
+    }
+  }
+  checkCoherence();
+}
+
+function checkCoherence(){
+  const warns = [];
+  const errs = [];
+  // boucle fermée : tronçons hors-arbre (chemin redondant créant un cycle)
+  RESEAU.troncons.forEach(t=>{
+    if(!t._intree) warns.push("Boucle détectée : tronçon "+t.id+" crée un chemin redondant (supprimez-le).");
+  });
+  // chaque bouche/caisson connecté ?
+  allNodes().forEach(n=>{
+    const deg = RESEAU.troncons.filter(t=>t.de===n.id||t.a===n.id).length;
+    if(deg===0) warns.push((n.type||"noeud")+" '"+n.id+"' non connecté.");
+  });
+  // équilibre jonctions : somme débits entrants = sortants (approx par débit tronçon)
+  RESEAU.jonctions.forEach(j=>{
+    const inc = RESEAU.troncons.filter(t=>t._down===j.id).reduce((s,t)=>s+t.debit,0);
+    const out = RESEAU.troncons.filter(t=>t._up===j.id).reduce((s,t)=>s+t.debit,0);
+    if(Math.abs(inc-out)>0.5 && (inc>0||out>0)) warns.push("Jonction "+j.id+" déséquilibrée : entrée "+inc.toFixed(0)+" / sortie "+out.toFixed(0)+" m³/h.");
+  });
+  const sb = document.getElementById("statusbar");
+  if(errs.length){ sb.innerHTML = '<span class="err">⛔ '+errs.join(" · ")+'</span>'; }
+  else if(warns.length){ sb.innerHTML = '<span class="warn">⚠ '+warns.join(" · ")+'</span>'; }
+  else { sb.innerHTML = '<span class="ok">Réseau cohérent. '+RESEAU.troncons.length+' tronçon(s), '+RESEAU.elements.length+' élément(s).</span>'; }
+  if(RESEAU._critique){
+    const c = RESEAU._critique;
+    sb.innerHTML += ' · <span class="warn">Chemin critique '+c.caissonId+'→'+c.boucheId+' : '+c.totalPertes.toFixed(1)+' Pa / '+c.totalLongueur.toFixed(2)+' m</span>';
+  }
+}
+/* ============================================================
+   RENDU SVG
+   ============================================================ */
+const SVG_NS = "http://www.w3.org/2000/svg";
+// Sens d'air global : "extraction" (VMC, air vers caisson) ou "insufflation" (double flux, air vers bouches)
+let SENS_AIR = "extraction";
+
+// Géométrie d'un tronçon : ligne droite, ou L (horizontal puis vertical) si mode angles droits.
+// Renvoie les sommets, le point à mi-longueur et la direction unitaire au milieu (A→B).
+function pathGeom(A, B){
+  if(!ORTHO || A.x===B.x || A.y===B.y){
+    const dx=B.x-A.x, dy=B.y-A.y, len=Math.hypot(dx,dy)||1;
+    return { pts:[{x:A.x,y:A.y},{x:B.x,y:B.y}], mid:{x:(A.x+B.x)/2,y:(A.y+B.y)/2}, dir:{x:dx/len,y:dy/len} };
+  }
+  const c = {x:B.x, y:A.y}; // coude : horizontal d'abord
+  const s1 = Math.abs(B.x-A.x), s2 = Math.abs(B.y-A.y);
+  const sx = Math.sign(B.x-A.x), sy = Math.sign(B.y-A.y);
+  const half = (s1+s2)/2;
+  let mid, dir;
+  if(half <= s1){ mid = {x:A.x+sx*half, y:A.y}; dir = {x:sx, y:0}; }
+  else { mid = {x:B.x, y:A.y+sy*(half-s1)}; dir = {x:0, y:sy}; }
+  return { pts:[{x:A.x,y:A.y}, c, {x:B.x,y:B.y}], mid, dir };
+}
+function arrowMark(t, A, B){
+  // _up = côté caisson, _down = côté bouches
+  // extraction : air va des bouches vers le caisson -> vers _up
+  // insufflation : air va du caisson vers les bouches -> vers _down
+  const targetId = SENS_AIR==="extraction" ? t._up : t._down;
+  if(!targetId) return null;
+  const g = pathGeom(A, B);
+  let ux=g.dir.x, uy=g.dir.y;
+  if(targetId===t.de){ ux=-ux; uy=-uy; } // air vers t.de -> sens B→A
+  const mx=g.mid.x, my=g.mid.y;
+  const size = 9;
+  const tip = {x:mx+ux*size*0.6, y:my+uy*size*0.6};
+  const left  = {x:tip.x - ux*size - uy*size*0.5, y:tip.y - uy*size + ux*size*0.5};
+  const right = {x:tip.x - ux*size + uy*size*0.5, y:tip.y - uy*size - ux*size*0.5};
+  return svgEl("polygon",{points:`${tip.x},${tip.y} ${left.x},${left.y} ${right.x},${right.y}`,fill:"var(--accent)",opacity:0.9});
+}
+function svgEl(tag, attrs){
+  const e = document.createElementNS(SVG_NS, tag);
+  for(const k in attrs) e.setAttribute(k, attrs[k]);
+  return e;
+}
+function render(){
+  const svg = document.getElementById("svg");
+  svg.innerHTML = "";
+  // fond de plan (arrière-plan)
+  if(FOND){
+    const img = svgEl("image",{href:FOND.href, x:FOND.x, y:FOND.y, width:FOND.w, height:FOND.h, opacity:FOND.opacity, preserveAspectRatio:"none"});
+    img.style.cursor = FOND_LOCKED ? "default" : "move";
+    if(!FOND_LOCKED) bindFondDrag(img);
+    svg.appendChild(img);
+  }
+  // tronçons d'abord
+  RESEAU.troncons.forEach(t=>{
+    const A = elById(t.de), B = elById(t.a);
+    if(!A||!B) return;
+    const g = svgEl("g",{class:"troncon","data-id":t.id});
+    const isCrit = RESEAU._critique && RESEAU._critique.troncons.some(x=>x.id===t.id);
+    const geom = pathGeom(A, B);
+    const poly = geom.pts.map(p=>p.x+","+p.y).join(" ");
+    if(isCrit) g.appendChild(svgEl("polyline",{points:poly,class:"crit",fill:"none"}));
+    g.appendChild(svgEl("polyline",{points:poly,stroke:"var(--gaine)","stroke-width":4,"stroke-linecap":"round","stroke-linejoin":"round",fill:"none"}));
+    if(selId===t.id){
+      g.appendChild(svgEl("polyline",{points:poly,stroke:"var(--accent)","stroke-width":8,opacity:0.25,fill:"none","stroke-linejoin":"round"}));
+    }
+    const mx=geom.mid.x, my=geom.mid.y;
+    const label = svgEl("text",{x:mx+6,y:my-6,"font-size":11,fill:"#1f2430"});
+    label.textContent = `${t.id} · ${t.diametre||"—"}mm · ${t.debit}m³/h`;
+    g.appendChild(label);
+    // flèche de sens d'air
+    const arr = arrowMark(t, A, B);
+    if(arr) g.appendChild(arr);
+    g.style.cursor="pointer";
+    g.addEventListener("mousedown",e=>{ e.stopPropagation(); if(mode==="select"){ selectTroncon(t.id); } });
+    svg.appendChild(g);
+  });
+  // jonctions
+  RESEAU.jonctions.forEach(j=>{
+    const g = svgEl("g",{class:"jonction","data-id":j.id,transform:`translate(${j.x},${j.y})`});
+    g.appendChild(svgEl("rect",{x:-7,y:-7,width:14,height:14,fill:"#fff",stroke:"var(--jonction)","stroke-width":2,transform:"rotate(45)"}));
+    g.appendChild(svgEl("text",{x:10,y:-10,"font-size":10,fill:"var(--muted)"})).textContent=j.id;
+    if(selId===j.id) g.appendChild(svgEl("rect",{x:-10,y:-10,width:20,height:20,fill:"none",stroke:"var(--accent)","stroke-width":1.5,"stroke-dasharray":"3 2"}));
+    g.style.cursor="pointer";
+    bindNodeDrag(g, j);
+    svg.appendChild(g);
+  });
+  // éléments
+  RESEAU.elements.forEach(e=>{
+    const g = svgEl("g",{class:"element","data-id":e.id,transform:`translate(${e.x},${e.y})`});
+    const color = e.type==="caisson"?"var(--caisson)":"var(--bouche)";
+    if(e.type==="caisson"){
+      g.appendChild(svgEl("rect",{x:-22,y:-16,width:44,height:32,fill:color,opacity:0.15,stroke:color,"stroke-width":2,rx:4}));
+      g.appendChild(svgEl("text",{x:0,y:4,"font-size":11,"text-anchor":"middle",fill:color})).textContent="CAISSON";
+    } else {
+      g.appendChild(svgEl("circle",{r:12,fill:color,opacity:0.15,stroke:color,"stroke-width":2}));
+      g.appendChild(svgEl("circle",{r:4,fill:color}));
+    }
+    g.appendChild(svgEl("text",{x:0,y:e.type==="caisson"?28:22,"font-size":10,"text-anchor":"middle",fill:"#1f2430"})).textContent = e.id+" · "+num(e.debit)+"m³/h";
+    if(selId===e.id) g.appendChild(svgEl("rect",{x:-26,y:-20,width:52,height:44,fill:"none",stroke:"var(--accent)","stroke-width":1.5,"stroke-dasharray":"3 2",rx:4}));
+    const isCritNode = RESEAU._critique && (RESEAU._critique.boucheId===e.id || RESEAU._critique.caissonId===e.id);
+    if(isCritNode) g.appendChild(svgEl("rect",{x:-30,y:-24,width:60,height:52,fill:"none",stroke:"var(--amber)","stroke-width":1.5,"stroke-dasharray":"4 3",rx:5}));
+    g.style.cursor="pointer";
+    bindNodeDrag(g, e);
+    svg.appendChild(g);
+  });
+}
+
+function bindNodeDrag(g, node){
+  g.addEventListener("mousedown",ev=>{
+    ev.stopPropagation();
+    if(mode==="connect"){
+      if(!connectFrom){ connectFrom = node.id; setStatus("Sélectionnez l'élément d'arrivée…","warn"); }
+      else { addTroncon(connectFrom, node.id); connectFrom=null; }
+      return;
+    }
+    if(mode==="move" || mode==="select"){
+      selectNode(node.id);
+      drag = {id:node.id, sx:ev.clientX, sy:ev.clientY, ox:node.x, oy:node.y};
+    }
+  });
+}
+function selectNode(id){ selId=id; mode = mode==="connect"?mode:"select"; render(); renderProps(); updateModeUI(); }
+function selectTroncon(id){ selId=id; render(); renderProps(); }
+
+// Déplacement du fond de plan par glisser-déposer
+function bindFondDrag(img){
+  img.addEventListener("mousedown",ev=>{
+    if(calib) return; // calibrage en cours : laisser le clic remonter au canevas
+    if(tool) return;   // outil de placement actif : laisser le clic placer sur le fond
+    ev.stopPropagation();
+    if(mode==="connect") return;
+    drag = {fond:true, sx:ev.clientX, sy:ev.clientY, ox:FOND.x, oy:FOND.y};
+  });
+}
+
+document.addEventListener("mousemove",ev=>{
+  if(!drag) return;
+  if(drag.fond){
+    FOND.x = Math.round(drag.ox + (ev.clientX-drag.sx)/SVG_SCALE);
+    FOND.y = Math.round(drag.oy + (ev.clientY-drag.sy)/SVG_SCALE);
+    render(); renderProps();
+    return;
+  }
+  const n = elById(drag.id); if(!n) return;
+  // tenir compte du zoom : 1px souris = SVG_SCALE px dans le SVG
+  n.x = Math.round(drag.ox + (ev.clientX-drag.sx)/SVG_SCALE);
+  n.y = Math.round(drag.oy + (ev.clientY-drag.sy)/SVG_SCALE);
+  recompute(); render();
+});
+document.addEventListener("mouseup",()=>{ drag=null; });
+
+/* clic canevas : calibrage d'échelle ou placement d'élément */
+document.getElementById("svg").addEventListener("mousedown",ev=>{
+  const r = ev.currentTarget.getBoundingClientRect();
+  // tenir compte du zoom (transform: scale) : 1px écran = SVG_SCALE px dans le SVG
+  const x = Math.round((ev.clientX-r.left)/SVG_SCALE), y = Math.round((ev.clientY-r.top)/SVG_SCALE);
+  // calibrage d'échelle : deux clics sur le canevas
+  if(calib && calib.dist){
+    ev.stopPropagation();
+    if(!calib.p1){ calib.p1={x,y}; setStatus("Calibrage : cliquez le 2e point correspondant à "+calib.dist+" "+calib.unit+".","warn"); }
+    else { calib.p2={x,y}; finishCalib(); }
+    return;
+  }
+  if(!tool) return;
+  // placement autorisé sur le canevas ou sur le fond de plan
+  addElement(tool, x, y);
+  // l'outil reste actif : on peut placer plusieurs éléments à la suite
+});
+
+/* ============================================================
+   PANNEAU PROPRIÉTÉS
+   ============================================================ */
+// Profil des pertes de charge le long du chemin critique (X = longueur cumulée, Y = pertes cumulées)
+function profilHtml(){
+  if(!RESEAU._critique) return "";
+  const c = RESEAU._critique, pts = c.points;
+  if(!pts || pts.length<2) return '<div class="crit-info">Chemin critique vide.</div>';
+  const W=240,H=150,padL=38,padB=26,padT=12,padR=12;
+  const maxL = pts[pts.length-1].l || 1;
+  const maxP = pts[pts.length-1].p || 1;
+  const X = v => padL + (v/maxL)*(W-padL-padR);
+  const Y = v => H-padB - (v/maxP)*(H-padB-padT);
+  let s = '<div class="profil">';
+  s += '<div class="crit-info"><b>Profil pertes — chemin critique</b><br>'+c.caissonId+' → '+c.boucheId+' · '+c.totalPertes.toFixed(1)+' Pa sur '+c.totalLongueur.toFixed(2)+' m</div>';
+  s += '<svg viewBox="0 0 '+W+' '+H+'" width="'+W+'" height="'+H+'">';
+  for(let i=0;i<=4;i++){ const yy=padT+(H-padB-padT)*i/4; s+='<line x1="'+padL+'" y1="'+yy.toFixed(1)+'" x2="'+(W-padR)+'" y2="'+yy.toFixed(1)+'" stroke="#e9ecef" stroke-width="1"/>'; }
+  s += '<line x1="'+padL+'" y1="'+padT+'" x2="'+padL+'" y2="'+(H-padB)+'" stroke="#6b7280"/>';
+  s += '<line x1="'+padL+'" y1="'+(H-padB)+'" x2="'+(W-padR)+'" y2="'+(H-padB)+'" stroke="#6b7280"/>';
+  let d = pts.map((p,i)=>(i?"L":"M")+X(p.l).toFixed(1)+","+Y(p.p).toFixed(1)).join(" ");
+  s += '<path d="'+d+'" fill="none" stroke="#b7791f" stroke-width="2"/>';
+  pts.forEach(p=>{ s+='<circle cx="'+X(p.l).toFixed(1)+'" cy="'+Y(p.p).toFixed(1)+'" r="2.5" fill="#b7791f"/>'; });
+  s += '<text x="'+(W-padR)+'" y="'+(H-8)+'" font-size="9" text-anchor="end" fill="#6b7280">longueur (m) → '+maxL.toFixed(1)+'</text>';
+  s += '<text x="'+(padL-4)+'" y="'+(padT+8)+'" font-size="9" text-anchor="end" fill="#6b7280">'+maxP.toFixed(0)+' Pa</text>';
+  s += '<text x="'+(padL-4)+'" y="'+(H-padB+3)+'" font-size="9" text-anchor="end" fill="#6b7280">0</text>';
+  s += '</svg></div>';
+  return s;
+}
+function renderProps(){
+  const p = document.getElementById("props");
+  let fondBlock = FOND ? ('<h3>Fond de plan</h3>'+fondPropsHtml()) : "";
+  if(!selId){
+    let html = '<h3>Propriétés</h3>';
+    html += profilHtml();
+    html += fondBlock;
+    html += '<div class="empty">Cliquez sur un élément pour l\'éditer. Outil « Ajouter » puis clic sur le canevas pour placer.</div>';
+    p.innerHTML = html;
+    if(FOND) bindFondProps();
+    return;
+  }
+  const el = RESEAU.elements.find(e=>e.id===selId) || RESEAU.jonctions.find(e=>e.id===selId);
+  const tr = RESEAU.troncons.find(t=>t.id===selId);
+  if(el){
+    let html = profilHtml();
+    html += fondBlock;
+    html += '<h3>'+el.id+' <span class="badge">'+el.type+'</span></h3>';
+    html += `<div class="field"><label>Nom</label><input type="text" id="p-nom" value="${el.id}"></div>`;
+    if(el.type==="caisson"||el.type==="bouche"){
+      if(el.type==="caisson"){
+        html += `<div class="field"><label>Débit total (m³/h) — calculé</label><input type="text" value="${num(el.debit)}" disabled></div>`;
+      } else {
+        html += `<div class="field"><label>Débit (m³/h)</label><input type="number" id="p-debit" value="${num(el.debit)}"></div>`;
+      }
+      html += `<div class="field"><label>Diamètre commercial (mm)</label><input type="number" id="p-dia" value="${el.diametre||0}"></div>`;
+    }
+    if(el.type==="jonction"){
+      html += `<div class="field"><label>Type de jonction</label><select id="p-subtype">
+        <option value="T" ${el.subtype==="T"?"selected":""}>T (K=${CFG.k.tee})</option>
+        <option value="Y" ${el.subtype==="Y"?"selected":""}>Y (K=${CFG.k.y})</option>
+      </select></div>`;
+    }
+    html += `<div class="field"><label>Position X / Y (px)</label><div class="row"><input type="number" id="p-x" value="${el.x}"><input type="number" id="p-y" value="${el.y}"></div></div>`;
+    html += `<button class="danger" id="p-del">Supprimer</button>`;
+    p.innerHTML = html;
+    if(FOND) bindFondProps();
+    const nom=document.getElementById("p-nom");
+    nom.addEventListener("change",e=>{ renameNode(el.id, e.target.value.trim()||el.id); });
+    const deb=document.getElementById("p-debit");
+    if(deb){ deb.addEventListener("input",e=>{ el.debit=parseFloat(e.target.value)||0; recompute(); render(); });
+             deb.addEventListener("change",()=>{ recompute(); render(); renderProps(); }); }
+    const dia=document.getElementById("p-dia"); if(dia) dia.addEventListener("change",e=>{ el.diametre=parseFloat(e.target.value)||0; recompute(); render(); });
+    const sub=document.getElementById("p-subtype"); if(sub) sub.addEventListener("change",e=>{ el.subtype=e.target.value; recompute(); render(); });
+    const px=document.getElementById("p-x"), py=document.getElementById("p-y");
+    if(px) px.addEventListener("change",e=>{ el.x=parseFloat(e.target.value)||0; recompute(); render(); });
+    if(py) py.addEventListener("change",e=>{ el.y=parseFloat(e.target.value)||0; recompute(); render(); });
+    document.getElementById("p-del").addEventListener("click",removeSelected);
+  } else if(tr){
+    let html = profilHtml();
+    html += fondBlock;
+    html += '<h3>'+tr.id+' <span class="badge">tronçon</span></h3>';
+    html += `<div class="field"><label>Nom</label><input type="text" id="t-nom" value="${tr.id}"></div>`;
+    html += `<div class="field"><label>Débit (m³/h) — auto</label><input type="number" id="t-debit" value="${tr.debit}"></div>`;
+    html += `<div class="field"><label>Diamètre commercial (mm)</label><input type="number" id="t-dia" value="${tr.diametre}"></div>`;
+    html += `<div class="field"><label>Longueur (m) — ${tr.longueur.toFixed(2)}</label><input type="number" id="t-len" value="${tr.longueur.toFixed(2)}"></div>`;
+    html += `<div class="field"><label>Vitesse réelle (m/s)</label><input type="text" value="${tr.vitesse.toFixed(2)}" disabled></div>`;
+    html += `<div class="field"><label>Pertes de charge (Pa)</label><input type="text" value="${tr.pertes_charge.toFixed(2)}" disabled></div>`;
+    html += `<div class="field"><label>Singularités</label><div id="t-sing"></div>
+      <div class="row" style="margin-top:4px">
+        <select id="t-sing-type"><option value="coude">Coude (K=${CFG.k.coude})</option><option value="T">T (K=${CFG.k.tee})</option><option value="Y">Y (K=${CFG.k.y})</option></select>
+        <button id="t-sing-add">Ajouter</button>
+      </div></div>`;
+    html += `<button class="danger" id="t-del">Supprimer</button>`;
+    p.innerHTML = html;
+    if(FOND) bindFondProps();
+    document.getElementById("t-nom").addEventListener("change",e=>{ renameTroncon(tr.id, e.target.value.trim()||tr.id); });
+    const tdeb=document.getElementById("t-debit");
+    tdeb.addEventListener("input",e=>{ tr.debit=parseFloat(e.target.value)||0; tr.diametre=calculerDiametreCommercial(tr.debit,CFG.vitesse_max_defaut.habitation); tr.vitesse=vitesseReelle(tr.debit,tr.diametre); recompute(); render(); });
+    tdeb.addEventListener("change",()=>{ recompute(); render(); renderProps(); });
+    document.getElementById("t-dia").addEventListener("change",e=>{ tr.diametre=parseFloat(e.target.value)||0; tr.vitesse=vitesseReelle(tr.debit,tr.diametre); recompute(); render(); renderProps(); });
+    document.getElementById("t-len").addEventListener("change",e=>{ tr.longueur=parseFloat(e.target.value)||0; recompute(); render(); renderProps(); });
+    document.getElementById("t-del").addEventListener("click",removeSelected);
+    renderSing(tr);
+    document.getElementById("t-sing-add").addEventListener("click",()=>{
+      const ty=document.getElementById("t-sing-type").value;
+      const k = ty==="coude"?CFG.k.coude:ty==="T"?CFG.k.tee:CFG.k.y;
+      tr.singularites.push({type:ty,k});
+      recompute(); render(); renderProps();
+    });
+  }
+}
+function renameNode(oldId, newId){
+  if(oldId===newId) return;
+  if(allNodes().some(n=>n.id===newId) || RESEAU.troncons.some(t=>t.id===newId)){ alert("Nom déjà utilisé : "+newId); return; }
+  const el = elById(oldId);
+  if(el){ el.id=newId; }
+  RESEAU.troncons.forEach(t=>{ if(t.de===oldId) t.de=newId; if(t.a===oldId) t.a=newId; });
+  selId=newId; recompute(); render(); renderProps();
+}
+function renameTroncon(oldId, newId){
+  if(oldId===newId) return;
+  if(allNodes().some(n=>n.id===newId) || RESEAU.troncons.some(t=>t.id===newId)){ alert("Nom déjà utilisé : "+newId); return; }
+  const t = RESEAU.troncons.find(x=>x.id===oldId);
+  if(t){ t.id=newId; }
+  selId=newId; render(); renderProps();
+}
+function renderSing(tr){
+  const c = document.getElementById("t-sing"); if(!c) return;
+  c.innerHTML = (tr.singularites||[]).map((s,i)=>`<div class="chip">${s.type} K=${s.k}<button data-i="${i}">×</button></div>`).join("");
+  c.querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{ tr.singularites.splice(parseInt(b.dataset.i),1); recompute(); render(); renderProps(); }));
+}
+
+/* ============================================================
+   OUTILS / MODES
+   ============================================================ */
+function setStatus(msg,cls){ const sb=document.getElementById("statusbar"); sb.innerHTML='<span class="'+(cls||"")+'">'+msg+'</span>'; }
+function updateModeUI(){
+  document.querySelectorAll("#mode-seg button").forEach(b=>b.classList.toggle("active",b.dataset.mode===mode));
+}
+document.querySelectorAll(".tool-btn").forEach(b=>b.addEventListener("click",()=>{
+  // recliquer sur l'outil actif le désélectionne
+  if(tool===b.dataset.tool){
+    tool=null;
+    b.classList.remove("active");
+    setStatus("Outil désélectionné.","");
+    return;
+  }
+  tool = b.dataset.tool;
+  document.querySelectorAll(".tool-btn").forEach(x=>x.classList.remove("active"));
+  b.classList.add("active");
+  setStatus("Cliquez sur le canevas pour placer : "+tool+" (Échap pour arrêter).","warn");
+}));
+document.querySelectorAll("#mode-seg button").forEach(b=>b.addEventListener("click",()=>{
+  mode=b.dataset.mode; connectFrom=null; updateModeUI();
+  setStatus("Mode : "+mode,"");
+}));
+
+/* ============================================================
+   FOND DE PLAN (image / PDF)
+   ============================================================ */
+const PDFJS_CDN = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+const PDFJS_WORKER = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+let pdfjsReady = false;
+function loadPdfJs(cb){
+  if(pdfjsReady){ cb(); return; }
+  if(window.pdfjsLib){ pdfjsReady=true; cb(); return; }
+  const s = document.createElement("script");
+  s.src = PDFJS_CDN;
+  s.onload = ()=>{ pdfjsReady=true; if(window.pdfjsLib) window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER; cb(); };
+  s.onerror = ()=>{ alert("Impossible de charger pdf.js (connexion Internet requise pour les PDF). Vous pouvez importer une image à la place."); };
+  document.head.appendChild(s);
+}
+
+function setFond(href, natW, natH){
+  // taille initiale : on cale le fond pour qu'il tienne ~60% de la largeur du SVG
+  const svgW = 2000, targetW = Math.min(svgW*0.6, natW);
+  const scale = targetW / natW;
+  FOND = { href, x:40, y:40, w:Math.round(natW*scale), h:Math.round(natH*scale), opacity:0.5 };
+  document.getElementById("bg-del").disabled = false;
+  render(); renderProps();
+}
+
+function importFond(){
+  const inp = document.createElement("input");
+  inp.type = "file";
+  inp.accept = "image/*,application/pdf";
+  inp.addEventListener("change",()=>{
+    const f = inp.files[0]; if(!f) return;
+    if(f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf")){
+      const fr = new FileReader();
+      fr.onload = ()=> loadPdfJs(async ()=>{
+        try{
+          const pdf = await window.pdfjsLib.getDocument({data:fr.result}).promise;
+          const page = await pdf.getPage(1);
+          const vp = page.getViewport({scale:1.5});
+          const canvas = document.createElement("canvas");
+          canvas.width = vp.width; canvas.height = vp.height;
+          await page.render({canvasContext:canvas.getContext("2d"), viewport:vp}).promise;
+          setFond(canvas.toDataURL("image/png"), vp.width, vp.height);
+        }catch(e){ alert("Erreur de lecture du PDF : "+e.message); }
+      });
+      fr.readAsArrayBuffer(f);
+    } else {
+      const fr = new FileReader();
+      fr.onload = ()=>{
+        const im = new Image();
+        im.onload = ()=> setFond(fr.result, im.naturalWidth, im.naturalHeight);
+        im.onerror = ()=> alert("Image illisible.");
+        im.src = fr.result;
+      };
+      fr.readAsDataURL(f);
+    }
+  });
+  inp.click();
+}
+
+function fondPropsHtml(){
+  if(!FOND) return "";
+  const mmPerPx = 1000/PX_PER_M;
+  return `<div class="field"><label>Fond de plan — opacité ${(FOND.opacity*100).toFixed(0)}%</label>
+    <input type="range" id="bg-opacity" min="0" max="1" step="0.05" value="${FOND.opacity}"></div>
+  <div class="field"><label>Échelle : ${PX_PER_M.toFixed(2)} px = 1 m (1 px ≈ ${mmPerPx.toFixed(1)} mm)</label></div>
+  <div class="field"><label>Verrouiller le fond (immobile)</label>
+    <label style="display:flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" id="bg-lock" ${FOND_LOCKED?"checked":""}> Verrouiller</label></div>
+  <div class="field"><button id="bg-calib">Calibrer l'échelle</button></div>
+  <div class="field"><label>Échelle manuelle (px pour 1 m)</label><input type="number" id="bg-pxm" step="0.01" value="${PX_PER_M.toFixed(2)}"></div>
+  <div class="field"><label>Échelle (largeur px du fond)</label><input type="number" id="bg-w" value="${Math.round(FOND.w)}"></div>
+  <div class="field"><label>Position X / Y (px)</label><div class="row"><input type="number" id="bg-x" value="${Math.round(FOND.x)}"><input type="number" id="bg-y" value="${Math.round(FOND.y)}"></div></div>
+  <button class="danger" id="bg-del2">Retirer le fond</button>`;
+}
+function bindFondProps(){
+  const op=document.getElementById("bg-opacity");
+  if(op) op.addEventListener("input",e=>{ FOND.opacity=parseFloat(e.target.value); render(); renderProps(); });
+  const lk=document.getElementById("bg-lock");
+  if(lk) lk.addEventListener("change",e=>{ FOND_LOCKED=e.target.checked; render(); renderProps(); });
+  const cal=document.getElementById("bg-calib");
+  if(cal) cal.addEventListener("click",startCalib);
+  const pxm=document.getElementById("bg-pxm");
+  if(pxm) pxm.addEventListener("change",e=>{ const v=parseFloat(e.target.value); if(v>0){ PX_PER_M=v; recompute(); render(); renderProps(); } });
+  const w=document.getElementById("bg-w");
+  if(w) w.addEventListener("change",e=>{
+    const nw=parseFloat(e.target.value); if(nw>0){ const r=nw/FOND.w; FOND.w=nw; FOND.h=Math.round(FOND.h*r); render(); renderProps(); }
+  });
+  const x=document.getElementById("bg-x"), y=document.getElementById("bg-y");
+  if(x) x.addEventListener("change",e=>{ FOND.x=parseFloat(e.target.value)||0; render(); });
+  if(y) y.addEventListener("change",e=>{ FOND.y=parseFloat(e.target.value)||0; render(); });
+  const d=document.getElementById("bg-del2");
+  if(d) d.addEventListener("click",clearFond);
+}
+function startCalib(){
+  calib = {dist:null, unit:"m", p1:null, p2:null};
+  const p = document.getElementById("props");
+  const box = document.createElement("div");
+  box.id = "calib-box";
+  box.style.cssText = "border:1px solid var(--amber);background:#fffdf5;padding:8px;border-radius:4px;margin:6px 0";
+  box.innerHTML = `<div class="crit-info"><b>Calibrage de l'échelle</b><br>1. Saisissez la longueur réelle d'une référence du plan (ex. un mur).<br>2. Cliquez les deux points correspondants sur le plan.</div>
+    <div class="row"><input type="number" id="calib-dist" placeholder="longueur réelle" step="0.001" value="">
+    <select id="calib-unit"><option value="m">m</option><option value="cm">cm</option><option value="mm">mm</option></select></div>
+    <div class="row" style="margin-top:4px"><button id="calib-go" class="primary">Cliquer les 2 points</button><button id="calib-cancel">Annuler</button></div>`;
+  p.insertBefore(box, p.firstChild);
+  document.getElementById("calib-go").addEventListener("click",()=>{
+    const dist=parseFloat(document.getElementById("calib-dist").value);
+    const unit=document.getElementById("calib-unit").value;
+    if(!(dist>0)){ alert("Saisissez une longueur réelle valide."); return; }
+    calib.dist=dist; calib.unit=unit; calib.p1=null; calib.p2=null;
+    setStatus("Calibrage : cliquez le 1er point sur le plan correspondant à "+dist+" "+unit+".","warn");
+  });
+  document.getElementById("calib-cancel").addEventListener("click",()=>{ calib=null; renderProps(); setStatus("Calibrage annulé.",""); });
+}
+function finishCalib(){
+  const dx = calib.p2.x-calib.p1.x, dy = calib.p2.y-calib.p1.y;
+  const px = Math.hypot(dx,dy);
+  if(px<1){ alert("Points trop proches."); calib=null; renderProps(); return; }
+  const distM = calib.unit==="mm"?calib.dist/1000 : calib.unit==="cm"?calib.dist/100 : calib.dist;
+  PX_PER_M = px/distM;
+  calib=null;
+  recompute(); render(); renderProps();
+  setStatus("Échelle calibrée : "+PX_PER_M.toFixed(2)+" px = 1 m (1 px ≈ "+(1000/PX_PER_M).toFixed(1)+" mm).","ok");
+}
+function clearFond(){
+  FOND=null;
+  document.getElementById("bg-del").disabled = true;
+  render(); renderProps();
+}
+
+/* ============================================================
+   EXPORTS
+   ============================================================ */
+function download(name, content, type){
+  const blob = new Blob([content],{type:type||"application/octet-stream"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+function pickFile(accept, cb){
+  const i = document.createElement("input");
+  i.type="file"; i.accept=accept;
+  i.addEventListener("change",()=>{
+    const f=i.files[0]; if(!f) return;
+    const r=new FileReader(); r.onload=()=>cb(r.result); r.readAsText(f);
+  });
+  i.click();
+}
+
+/* PDF : impression via fenêtre dédiée (zéro dépendance) */
+function exportPDF(title, schemaSvg, tableHtml){
+  const w = window.open("", "_blank");
+  if(!w){ alert("Autorisez les pop-ups pour exporter le PDF."); return; }
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${title}</title>
+  <style>
+    body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;font-size:12px;color:#1f2430;margin:18px}
+    h1{font-size:16px;margin:0 0 4px} .sub{color:#6b7280;margin-bottom:14px}
+    table{border-collapse:collapse;width:100%;margin-top:8px}
+    th,td{border:1px solid #d0d4da;padding:5px 7px;text-align:right}
+    th{background:#eef1f5;text-align:center}
+    td:first-child,th:first-child{text-align:left}
+    .schema{border:1px solid #d0d4da;padding:8px;margin-bottom:14px;background:#fbfbfc;text-align:center}
+    .schema svg{max-width:100%;max-height:75vh;height:auto;width:auto;object-fit:contain}
+    table{break-inside:auto}
+    tr{break-inside:avoid}
+    @media print{ body{margin:8mm} .noprint{display:none} .schema{break-after:page} }
+  </style></head><body>
+  <h1>${title}</h1>
+  <div class="sub">Norme ${CFG.norme} · λ=${CFG.coefficient_frottement} · ρ=${CFG.masse_volumique_air} kg/m³ · généré le ${new Date().toLocaleString("fr-FR")}</div>
+  <div class="schema">${schemaSvg}</div>
+  ${tableHtml}
+  <div class="noprint"><button onclick="window.print()">Imprimer / Enregistrer en PDF</button></div>
+  </body></html>`);
+  w.document.close();
+}
+
+function svgString(){
+  const svg = document.getElementById("svg").cloneNode(true);
+  svg.setAttribute("xmlns",SVG_NS);
+  // résoudre les variables CSS en couleurs
+  svg.querySelectorAll("[stroke]").forEach(e=>{
+    const v=e.getAttribute("stroke");
+    if(v==="var(--gaine)") e.setAttribute("stroke","#111");
+    else if(v==="var(--caisson)") e.setAttribute("stroke","#c0392b");
+    else if(v==="var(--bouche)") e.setAttribute("stroke","#2f6fed");
+    else if(v==="var(--jonction)") e.setAttribute("stroke","#444");
+    else if(v==="var(--accent)") e.setAttribute("stroke","#2f6fed");
+    else if(v==="var(--muted)") e.setAttribute("stroke","#6b7280");
+  });
+  svg.querySelectorAll("[fill]").forEach(e=>{
+    const v=e.getAttribute("fill");
+    if(v==="var(--caisson)") e.setAttribute("fill","#c0392b");
+    else if(v==="var(--bouche)") e.setAttribute("fill","#2f6fed");
+    else if(v==="var(--muted)") e.setAttribute("fill","#6b7280");
+    else if(v==="var(--accent)") e.setAttribute("fill","#2f6fed");
+  });
+  // calculer les bornes réelles du contenu (fond + nœuds) pour cadrer le viewBox
+  let minX=Infinity, minY=Infinity, maxX=-Infinity, maxY=-Infinity;
+  const add = (x,y)=>{ if(x<minX)minX=x; if(y<minY)minY=y; if(x>maxX)maxX=x; if(y>maxY)maxY=y; };
+  if(FOND){ add(FOND.x, FOND.y); add(FOND.x+FOND.w, FOND.y+FOND.h); }
+  allNodes().forEach(n=>add(n.x, n.y));
+  if(!Number.isFinite(minX)){ minX=0; minY=0; maxX=2000; maxY=1400; }
+  const pad = 30;
+  minX-=pad; minY-=pad; maxX+=pad; maxY+=pad;
+  const vbW = Math.max(1, maxX-minX), vbH = Math.max(1, maxY-minY);
+  svg.setAttribute("viewBox", `${minX} ${minY} ${vbW} ${vbH}`);
+  svg.setAttribute("width", vbW);
+  svg.setAttribute("height", vbH);
+  svg.style.overflow = "visible";
+  return new XMLSerializer().serializeToString(svg);
+}
+
+function tblExportPDF(){
+  let body = TABLEUR.map((r,i)=>{
+    const c = computeRow(r);
+    const dim = c.forme_res==="rond" ? c.dim1+" mm" : "—";
+    const A = c.forme_res==="rect" ? c.dim1 : "—";
+    const B = c.forme_res==="rect" ? c.dim2 : "—";
+    return `<tr><td>${i+1}</td><td>${num(r.debit)}</td><td>${num(r.vitesse_max)}</td><td>${c.forme_res}</td><td>${c.Dth?c.Dth.toFixed(1):"—"}</td><td>${dim}</td><td>${A}</td><td>${B}</td><td>${c.V?c.V.toFixed(2):"—"}</td><td>${c.dp?c.dp.toFixed(2):"—"}</td></tr>`;
+  }).join("");
+  const table = `<h2>Tableur des diamètres</h2><table><thead><tr><th>#</th><th>Débit (m³/h)</th><th>Vmax (m/s)</th><th>Forme</th><th>D théo. (mm)</th><th>Diamètre (mm)</th><th>Côté A (mm)</th><th>Côté B (mm)</th><th>V réelle (m/s)</th><th>ΔP/L (Pa/m)</th></tr></thead><tbody>${body}</tbody></table>`;
+  exportPDF("Tableur ventilation", "", table);
+}
+
+function drawExportPDF(){
+  const rows = RESEAU.troncons.map(t=>`<tr><td>${t.id}</td><td>${t.debit}</td><td>${t.diametre||"—"}</td><td>${t.vitesse.toFixed(2)}</td><td>${t.pertes_charge.toFixed(1)}</td><td>${t.longueur.toFixed(2)}</td><td>${(t.singularites||[]).map(s=>s.type+"("+s.k+")").join(", ")||"—"}</td></tr>`).join("");
+  // Récapitulatif caisson : débit total + pertes de charge totales (chemin critique)
+  const caissons = RESEAU.elements.filter(e=>e.type==="caisson");
+  let recapHtml = "";
+  if(caissons.length){
+    recapHtml = "<h2>Sélection du caisson</h2><table><thead><tr><th>Caisson</th><th>Débit total (m³/h)</th><th>Pertes de charge totales (Pa)</th><th>Chemin critique</th></tr></thead><tbody>";
+    caissons.forEach(c=>{
+      const crit = RESEAU._critique && RESEAU._critique.caissonId===c.id ? RESEAU._critique : null;
+      const dpTot = crit ? crit.totalPertes : 0;
+      const chemin = crit ? (crit.caissonId+" → "+crit.boucheId+" ("+crit.troncons.map(t=>t.id).join(" → ")+")") : "—";
+      recapHtml += `<tr><td>${c.id}</td><td>${num(c.debit)}</td><td><b>${dpTot.toFixed(1)}</b></td><td>${chemin}</td></tr>`;
+    });
+    recapHtml += "</tbody></table>";
+    recapHtml += `<div class="sub" style="margin-top:6px">Les pertes de charge totales correspondent au chemin le plus défavorisé (somme des pertes linéaires + singularités du caisson jusqu'à la bouche la plus éloignée). C'est la pression minimale que le caisson doit fournir au débit total.</div>`;
+  }
+  const table = `${recapHtml}<h2>Récapitulatif des tronçons</h2><table><thead><tr><th>Tronçon</th><th>Débit (m³/h)</th><th>Diamètre (mm)</th><th>Vitesse (m/s)</th><th>Pertes (Pa)</th><th>Longueur (m)</th><th>Singularités</th></tr></thead><tbody>${rows}</tbody></table>`;
+  exportPDF("Réseau de ventilation", svgString(), table);
+}
+
+function drawExportCSV(){
+  const head=["troncon","debit_m3h","diametre_mm","vitesse_ms","pertes_Pa","longueur_m","singularites"];
+  const rows = RESEAU.troncons.map(t=>[t.id,t.debit,t.diametre,t.vitesse.toFixed(3),t.pertes_charge.toFixed(2),t.longueur.toFixed(2),(t.singularites||[]).map(s=>s.type+":"+s.k).join("|")].join(";"));
+  download("reseau_troncons.csv","\ufeff"+[head.join(";"),...rows].join("\r\n"),"text/csv");
+}
+
+/* DXF minimal (ASCII) : lignes pour gaine, cercles pour bouches, rectangles pour caissons, texte pour labels */
+function drawExportDXF(){
+  const L=[];
+  const p=(s)=>L.push(s);
+  p("0");p("SECTION");p("2");p("HEADER");p("9");p("$ACADVER");p("1");p("AC1009");p("0");p("ENDSEC");
+  p("0");p("SECTION");p("2");p("ENTITIES");
+  const scale = 1/PX_PER_M; // px -> m (selon l'échelle calibrée)
+  function line(x1,y1,x2,y2){
+    p("0");p("LINE");p("8");p("GAINES");
+    p("10");p((x1*scale).toFixed(3));p("20");p((-y1*scale).toFixed(3));
+    p("11");p((x2*scale).toFixed(3));p("21");p((-y2*scale).toFixed(3));
+  }
+  function circle(x,y,r){ p("0");p("CIRCLE");p("8");p("BOUCHES");p("10");p((x*scale).toFixed(3));p("20");p((-y*scale).toFixed(3));p("40");p((r*scale).toFixed(3)); }
+  function rect(x,y,w,h){ p("0");p("LWPOLYLINE");p("8");p("CAISSONS");p("90");p("4");p("70");p("1");
+    [[x-w,y-h],[x+w,y-h],[x+w,y+h],[x-w,y+h]].forEach(([px,py])=>{p("10");p((px*scale).toFixed(3));p("20");p((-py*scale).toFixed(3));}); }
+  function text(x,y,s){ p("0");p("TEXT");p("8");p("TEXTES");p("10");p((x*scale).toFixed(3));p("20");p((-y*scale).toFixed(3));p("40");p((0.3).toFixed(3));p("1");p(s); }
+  RESEAU.troncons.forEach(t=>{ const A=elById(t.de),B=elById(t.a); if(A&&B){ line(A.x,A.y,B.x,B.y); const mx=(A.x+B.x)/2,my=(A.y+B.y)/2; text(mx,my,t.id+" D"+(t.diametre||0)); }});
+  RESEAU.elements.forEach(e=>{ if(e.type==="caisson") rect(e.x,e.y,22,16); else circle(e.x,e.y,12); text(e.x,e.y+24,e.id); });
+  RESEAU.jonctions.forEach(j=>{ rect(j.x,j.y,7,7); text(j.x,j.y-12,j.id); });
+  p("0");p("ENDSEC");p("0");p("EOF");
+  download("reseau_ventilation.dxf", L.join("\r\n"), "application/dxf");
+}
+
+/* ============================================================
+   PROJET JSON (sauvegarde / import)
+   ============================================================ */
+function buildProject(){
+  return {
+    metadata:{ norme:CFG.norme, vitesse_max_defaut:CFG.vitesse_max_defaut, diametres_commerciaux:CFG.diametres_commerciaux, coefficient_frottement:CFG.coefficient_frottement, masse_volumique_air:CFG.masse_volumique_air, k:CFG.k },
+    tableur: TABLEUR.map(r=>({id:r.id, debit:r.debit, vitesse_max:r.vitesse_max, forme:r.forme, diametre:r.diametre, coteA:r.coteA, coteB:r.coteB, dia_manuel:r.dia_manuel, rect_manuel:r.rect_manuel, vitesse_reelle:r.vitesse_reelle, pertes_charge_lineaire:r.pertes_charge_lineaire})),
+    reseau:{ elements:RESEAU.elements, troncons:RESEAU.troncons.map(t=>({id:t.id,de:t.de,a:t.a,debit:t.debit,diametre:t.diametre,longueur:t.longueur,vitesse:t.vitesse,pertes_charge:t.pertes_charge,singularites:t.singularites||[]})), jonctions:RESEAU.jonctions },
+    fond: FOND || null,
+    ortho: ORTHO,
+    fond_locked: FOND_LOCKED,
+    px_per_m: PX_PER_M
+  };
+}
+function exportJSON(){ download("projet_ventilation.json", JSON.stringify(buildProject(),null,2), "application/json"); }
+function importJSON(txt){
+  try{
+    const d = JSON.parse(txt);
+    if(d.metadata){ CFG = Object.assign({}, DEFAULT_CFG, d.metadata); saveCfg(); renderCfg(); }
+    if(d.tableur){ TABLEUR = d.tableur.map(r=>Object.assign({forme:"auto",diametre:0,coteA:0,coteB:0,dia_manuel:false,rect_manuel:false}, r)); tblRender(); }
+    if(d.reseau){ RESEAU = { elements:d.reseau.elements||[], troncons:(d.reseau.troncons||[]).map(t=>Object.assign({_up:t.de,_down:t.a},t)), jonctions:d.reseau.jonctions||[] }; recompute(); render(); renderProps(); }
+    if(d.fond){ FOND = d.fond; document.getElementById("bg-del").disabled = false; render(); renderProps(); }
+    if(typeof d.ortho==="boolean"){ ORTHO = d.ortho; document.getElementById("lock-critique").checked = ORTHO; recompute(); render(); }
+    if(typeof d.fond_locked==="boolean") FOND_LOCKED = d.fond_locked;
+    if(typeof d.px_per_m==="number" && d.px_per_m>0){ PX_PER_M = d.px_per_m; recompute(); render(); renderProps(); }
+  }catch(e){ alert("Fichier JSON invalide : "+e.message); }
+}
+
+/* ============================================================
+   CONFIG UI
+   ============================================================ */
+function renderCfg(){
+  const c = document.getElementById("cfg-diametres");
+  c.innerHTML = "";
+  diametresTries().forEach(d=>{
+    const chip = document.createElement("span"); chip.className="chip";
+    chip.innerHTML = d+"<button data-d='"+d+"' title='retirer'>×</button>";
+    chip.querySelector("button").addEventListener("click",()=>{
+      CFG.diametres_commerciaux = CFG.diametres_commerciaux.filter(x=>x!==d); saveCfg(); renderCfg(); tblRender(); recompute(); render();
+    });
+    c.appendChild(chip);
+  });
+  document.getElementById("cfg-v-hab").value = CFG.vitesse_max_defaut.habitation;
+  document.getElementById("cfg-v-combles").value = CFG.vitesse_max_defaut.combles;
+  document.getElementById("cfg-lambda").value = CFG.coefficient_frottement;
+  document.getElementById("cfg-rho").value = CFG.masse_volumique_air;
+  document.getElementById("cfg-k-coude").value = CFG.k.coude;
+  document.getElementById("cfg-k-tee").value = CFG.k.tee;
+  document.getElementById("cfg-k-y").value = CFG.k.y;
+}
+function bindCfg(){
+  document.getElementById("cfg-add-dia").addEventListener("click",()=>{
+    const v = parseInt(document.getElementById("cfg-new-dia").value);
+    if(v>0 && !CFG.diametres_commerciaux.includes(v)){ CFG.diametres_commerciaux.push(v); saveCfg(); renderCfg(); tblRender(); recompute(); render(); }
+    document.getElementById("cfg-new-dia").value="";
+  });
+  const bindNum=(id,setter)=>document.getElementById(id).addEventListener("change",e=>{ setter(parseFloat(e.target.value)); saveCfg(); tblRender(); recompute(); render(); renderProps(); });
+  bindNum("cfg-v-hab",v=>CFG.vitesse_max_defaut.habitation=v);
+  bindNum("cfg-v-combles",v=>CFG.vitesse_max_defaut.combles=v);
+  bindNum("cfg-lambda",v=>CFG.coefficient_frottement=v);
+  bindNum("cfg-rho",v=>CFG.masse_volumique_air=v);
+  bindNum("cfg-k-coude",v=>CFG.k.coude=v);
+  bindNum("cfg-k-tee",v=>CFG.k.tee=v);
+  bindNum("cfg-k-y",v=>CFG.k.y=v);
+  document.getElementById("cfg-export").addEventListener("click",()=>download("config_ventilation.json",JSON.stringify(CFG,null,2),"application/json"));
+  document.getElementById("cfg-import").addEventListener("click",()=>pickFile(".json",t=>{ try{ CFG=Object.assign({},DEFAULT_CFG,JSON.parse(t)); saveCfg(); renderCfg(); tblRender(); recompute(); render(); }catch(e){alert("Config invalide");} }));
+  document.getElementById("cfg-reset").addEventListener("click",()=>{ CFG=JSON.parse(JSON.stringify(DEFAULT_CFG)); saveCfg(); renderCfg(); tblRender(); recompute(); render(); });
+}
+
+/* ============================================================
+   NAV / BINDINGS GLOBAUX
+   ============================================================ */
+document.querySelectorAll(".tab").forEach(t=>t.addEventListener("click",()=>{
+  document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
+  t.classList.add("active");
+  document.querySelectorAll(".volet").forEach(v=>v.classList.remove("active"));
+  document.getElementById("volet-"+t.dataset.volet).classList.add("active");
+}));
+
+document.getElementById("tbl-add").addEventListener("click",tblAdd);
+document.getElementById("tbl-del").addEventListener("click",tblDel);
+document.getElementById("tbl-clear").addEventListener("click",tblClear);
+document.getElementById("tbl-apply-vglobal").addEventListener("click",()=>{
+  const v=parseFloat(document.getElementById("tbl-vglobal").value)||0;
+  TABLEUR.forEach(r=>r.vitesse_max=v); tblRender();
+});
+document.getElementById("tbl-import-csv").addEventListener("click",tblImportCSV);
+document.getElementById("tbl-export-csv").addEventListener("click",tblExportCSV);
+document.getElementById("tbl-export-pdf").addEventListener("click",tblExportPDF);
+
+document.getElementById("draw-del").addEventListener("click",removeSelected);
+document.getElementById("draw-clear").addEventListener("click",()=>{ if(confirm("Vider tout le réseau ?")){ RESEAU={elements:[],troncons:[],jonctions:[]}; selId=null; recompute(); render(); renderProps(); }});
+document.getElementById("draw-recalc").addEventListener("click",()=>{ recompute(); render(); renderProps(); });
+document.getElementById("draw-export-pdf").addEventListener("click",drawExportPDF);
+document.getElementById("draw-export-dxf").addEventListener("click",drawExportDXF);
+document.getElementById("draw-export-csv").addEventListener("click",drawExportCSV);
+
+/* Fond de plan */
+document.getElementById("bg-import").addEventListener("click",importFond);
+document.getElementById("bg-del").addEventListener("click",clearFond);
+
+/* Mode angles droits (tronçons tracés en H/V uniquement) */
+document.getElementById("lock-critique").addEventListener("change",e=>{
+  ORTHO = e.target.checked;
+  recompute(); render(); renderProps();
+  setStatus(ORTHO?"Angles droits : gaines tracées en horizontal/vertical uniquement.":"Tracé libre.", ORTHO?"warn":"");
+});
+
+document.getElementById("btn-export-json").addEventListener("click",exportJSON);
+document.getElementById("btn-import-json").addEventListener("click",()=>pickFile(".json",importJSON));
+
+/* Sens d'air */
+document.getElementById("sens-air").addEventListener("change",e=>{ SENS_AIR=e.target.value; render(); });
+
+/* Panoramique du canevas : clic-molette ou Espace + glisser */
+let spaceDown = false;
+let pan = null;
+const wrap = document.getElementById("svg-wrap");
+
+/* Suppr / Backspace : supprimer la sélection (si pas de saisie en cours) */
+document.addEventListener("keydown",ev=>{
+  const tag = (document.activeElement||{}).tagName;
+  if(tag==="INPUT" || tag==="SELECT" || tag==="TEXTAREA") return;
+  if(ev.key==="Delete" || ev.key==="Backspace"){
+    if(selId){ ev.preventDefault(); removeSelected(); }
+  }
+  if(ev.key==="Escape"){
+    if(tool){ tool=null; document.querySelectorAll(".tool-btn").forEach(b=>b.classList.remove("active")); setStatus("Outil désélectionné.",""); }
+    if(calib){ calib=null; renderProps(); setStatus("Calibrage annulé.",""); }
+  }
+  if(ev.key===" " && !ev.repeat){ spaceDown=true; wrap.style.cursor="grab"; }
+});
+document.addEventListener("keyup",ev=>{
+  if(ev.key===" "){ spaceDown=false; wrap.style.cursor=""; }
+});
+
+wrap.addEventListener("mousedown",ev=>{
+  if(ev.button===1 || (spaceDown && ev.button===0)){
+    ev.preventDefault();
+    pan = {sx:ev.clientX, sy:ev.clientY, sl:wrap.scrollLeft, st:wrap.scrollTop};
+    wrap.style.cursor="grabbing";
+  }
+});
+document.addEventListener("mousemove",ev=>{
+  if(!pan) return;
+  wrap.scrollLeft = pan.sl - (ev.clientX-pan.sx);
+  wrap.scrollTop  = pan.st - (ev.clientY-pan.sy);
+});
+document.addEventListener("mouseup",()=>{ if(pan){ pan=null; wrap.style.cursor = spaceDown?"grab":""; } });
+wrap.addEventListener("contextmenu",ev=>{ if(pan) ev.preventDefault(); });
+// zoom par molette (centré sur la souris)
+wrap.addEventListener("wheel",ev=>{
+  ev.preventDefault();
+  const oldScale = SVG_SCALE;
+  SVG_SCALE = Math.max(0.3, Math.min(3, SVG_SCALE * (ev.deltaY<0?1.1:0.9)));
+  const svg = document.getElementById("svg");
+  svg.style.transformOrigin = "0 0";
+  svg.style.transform = `scale(${SVG_SCALE})`;
+  // recentrer sur la position de la souris
+  const r = wrap.getBoundingClientRect();
+  const mx = ev.clientX - r.left, my = ev.clientY - r.top;
+  const f = SVG_SCALE / oldScale;
+  wrap.scrollLeft = mx*f + wrap.scrollLeft*f - mx;
+  wrap.scrollTop  = my*f + wrap.scrollTop*f - my;
+},{passive:false});
+
+/* ============================================================
+   INIT
+   ============================================================ */
+renderCfg(); bindCfg(); tblRender();
+// exemple de réseau pour démarrer
+addElement("caisson", 200, 200);
+addElement("bouche", 600, 120);
+addElement("bouche", 600, 280);
+addElement("jonction", 420, 200);
+addTroncon("caisson1","jonction1");
+addTroncon("jonction1","bouche1");
+addTroncon("jonction1","bouche2");
+RESEAU.elements.find(e=>e.id==="bouche1").debit=200;
+RESEAU.elements.find(e=>e.id==="bouche2").debit=300;
+RESEAU.troncons.find(t=>t.id==="T1").singularites=[{type:"coude",k:CFG.k.coude}];
+recompute(); render(); renderProps();
+</script>
+</body>
+</html>

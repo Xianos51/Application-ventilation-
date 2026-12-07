@@ -1,0 +1,8 @@
+{
+  "norme": "NF DTU 65.14",
+  "vitesse_max_defaut": { "habitation": 4, "combles": 6 },
+  "diametres_commerciaux": [80, 100, 125, 160, 200, 250, 315, 400, 450, 500, 630, 800, 1000],
+  "coefficient_frottement": 0.02,
+  "masse_volumique_air": 1.2,
+  "k": { "coude": 0.25, "tee": 0.5, "y": 0.3 }
+}
